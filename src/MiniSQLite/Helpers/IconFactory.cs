@@ -172,8 +172,8 @@ namespace MiniSQLite.Helpers
         {
             using (var pen = new Pen(SystemColors.ControlText, 1.2f))
             using (var headerBrush = new SolidBrush(Color.FromArgb(205, 226, 245)))
-            using (var header = new RectangleF(2.5f, 3.5f, 11f, 2.5f))
             {
+                var header = new RectangleF(2.5f, 3.5f, 11f, 2.5f);
                 graphics.FillRectangle(headerBrush, header);
                 graphics.DrawRectangle(pen, 2.5f, 3.5f, 11f, 9f);
                 graphics.DrawLine(pen, 2.5f, 6f, 13.5f, 6f);
