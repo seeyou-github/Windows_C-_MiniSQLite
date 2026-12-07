@@ -818,6 +818,13 @@ namespace MiniSQLite.Forms
 
         private void DatabaseTree_AfterSelect(object sender, TreeViewEventArgs e)
         {
+            if (e.Node == null)
+            {
+                _selectedObject = null;
+                ClearObjectContent();
+                return;
+            }
+
             var databaseObject = e.Node.Tag as DatabaseObject;
             _selectedObject = databaseObject;
             ClearObjectContent();
