@@ -376,6 +376,7 @@ namespace MiniSQLite.Forms
             _dataGrid.DefaultCellStyle.SelectionForeColor = SystemColors.HighlightText;
             _dataGrid.RowPostPaint += DataGrid_RowPostPaint;
             _dataGrid.KeyDown += DataGrid_KeyDown;
+            _dataGrid.CellMouseDown += DataGrid_CellMouseDown;
 
             _dataGridMenu = new ContextMenuStrip();
             _dataGridMenu.Items.Add("Copy Cell", null, CopyCell_Click);
@@ -1087,6 +1088,14 @@ namespace MiniSQLite.Forms
                 CopyCurrentRow();
                 e.Handled = true;
                 e.SuppressKeyPress = true;
+            }
+        }
+
+        private void DataGrid_CellMouseDown(object sender, DataGridViewCellMouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Right && e.RowIndex >= 0 && e.ColumnIndex >= 0)
+            {
+                _dataGrid.CurrentCell = _dataGrid.Rows[e.RowIndex].Cells[e.ColumnIndex];
             }
         }
 
