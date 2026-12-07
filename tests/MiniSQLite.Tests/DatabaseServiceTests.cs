@@ -179,6 +179,22 @@ namespace MiniSQLite.Tests
         }
 
         [TestMethod]
+        public void ReadOnly_ConnectionRejectsWritesWhenQueryOnlyIsDisabled()
+        {
+            using (var service = new DatabaseService())
+            {
+                service.Open(_databasePath);
+                ExecuteNonQuery(service, "PRAGMA query_only = OFF;");
+
+                SQLiteException exception = ExecuteWriteAndExpectFailure(
+                    service,
+                    "INSERT INTO items (name) VALUES ('hacked');");
+
+                Assert.AreEqual(SQLiteErrorCode.ReadOnly, exception.ResultCode);
+            }
+        }
+
+        [TestMethod]
         public void Open_ReadOnlyConnection_DoesNotCreateMissingFile()
         {
             string missingPath = Path.Combine(_tempDirectory, "should-not-exist.db");
@@ -197,6 +213,15 @@ namespace MiniSQLite.Tests
             {
                 command.CommandText = sql;
                 return command.ExecuteScalar();
+            }
+        }
+
+        private static void ExecuteNonQuery(DatabaseService service, string sql)
+        {
+            using (SQLiteCommand command = service.Connection.CreateCommand())
+            {
+                command.CommandText = sql;
+                command.ExecuteNonQuery();
             }
         }
 

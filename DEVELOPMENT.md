@@ -23,15 +23,17 @@
 
 ## 当前实现
 
-Phase 1 只包含项目基础和基础窗口：
+Phase 2 已实现：
 
-- `Program.cs`：程序入口
-- `Forms/MainForm.cs`：工具栏、对象树、Data/Structure 标签页、分页工具栏、状态栏
-- `Forms/AboutForm.cs`：关于窗口
-- `Helpers/ToolbarIcons.cs`：运行时绘制工具栏图标
-- `tests/MiniSQLite.Tests`：项目装配冒烟测试
+- `Services/DatabaseService.cs`：只读连接、`PRAGMA query_only`、数据库验证、关闭和重新加载
+- `Helpers/FileHelper.cs`：数据库文件过滤器与路径规范化
+- `Helpers/DatabaseErrorHelper.cs`：将底层异常转换为用户可理解的错误信息
+- `Forms/MainForm.cs`：Open/Refresh/Close、后台打开、当前数据库路径显示
+- `tests/MiniSQLite.Tests/DatabaseServiceTests.cs`：连接、关闭、重新加载、缺失文件、非 SQLite 文件和只读写入拦截测试
 
-Open 按钮当前只显示提示信息。数据库文件选择和只读连接属于 Phase 2。
+Phase 1 的 `Program.cs`、主窗口布局、`AboutForm` 和工具栏图标继续保留。
+
+对象浏览属于 Phase 3，数据浏览属于 Phase 4。
 
 ## 构建与测试
 
