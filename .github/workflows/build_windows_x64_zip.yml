@@ -1,0 +1,105 @@
+name: Build Windows x64
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CONFIGURATION: Release
+  PLATFORM: x64
+
+jobs:
+  build:
+    name: Build, test and package
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Restore NuGet packages
+        shell: pwsh
+        run: msbuild MiniSQLite.sln -t:Restore -p:Configuration=$env:CONFIGURATION -p:Platform=$env:PLATFORM -verbosity:minimal
+
+      - name: Build Release x64
+        shell: pwsh
+        run: msbuild MiniSQLite.sln -t:Build -p:Configuration=$env:CONFIGURATION -p:Platform=$env:PLATFORM -verbosity:minimal
+
+      - name: Run unit tests
+        shell: pwsh
+        run: dotnet test tests\MiniSQLite.Tests\MiniSQLite.Tests.csproj -c $env:CONFIGURATION -p:Platform=$env:PLATFORM --logger "trx;LogFileName=test-results.trx" --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults
+          retention-days: 1
+          if-no-files-found: ignore
+
+      - name: Create release package
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path "src\MiniSQLite\bin" -Recurse -Filter "MiniSQLite.exe" -File |
+              Where-Object { $_.FullName -match "\\Release\\" } |
+              Sort-Object LastWriteTime -Descending |
+              Select-Object -First 1
+          if (-not $exe) {
+              throw "MiniSQLite.exe was not found in the Release output."
+          }
+
+          $outputDir = $exe.Directory.FullName
+          Write-Host "Using build output: $outputDir"
+
+          $stage = Join-Path $env:RUNNER_TEMP "MiniSQLite-win-x64"
+          if (Test-Path $stage) {
+              Remove-Item $stage -Recurse -Force
+          }
+          New-Item -ItemType Directory -Path $stage -Force | Out-Null
+          Copy-Item -Path (Join-Path $outputDir "*") -Destination $stage -Recurse -Force
+
+          $x86 = Join-Path $stage "x86"
+          if (Test-Path $x86) {
+              Remove-Item $x86 -Recurse -Force
+          }
+
+          Get-ChildItem -Path $stage -Recurse -File |
+              Where-Object { $_.Extension -in ".pdb", ".xml" } |
+              Remove-Item -Force
+
+          $required = @(
+              "MiniSQLite.exe",
+              "MiniSQLite.exe.config",
+              "System.Data.SQLite.dll",
+              "x64\SQLite.Interop.dll"
+          )
+          foreach ($item in $required) {
+              if (-not (Test-Path (Join-Path $stage $item))) {
+                  throw "Required file is missing from the package: $item"
+              }
+          }
+
+          $zip = Join-Path $env:GITHUB_WORKSPACE "MiniSQLite-win-x64.zip"
+          if (Test-Path $zip) {
+              Remove-Item $zip -Force
+          }
+          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -CompressionLevel Optimal
+          Write-Host "Created $zip"
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: MiniSQLite-win-x64
+          path: MiniSQLite-win-x64.zip
+          retention-days: 1
+          if-no-files-found: error

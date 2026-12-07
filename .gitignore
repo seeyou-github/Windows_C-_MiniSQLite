@@ -1,0 +1,25 @@
+# Build output
+bin/
+obj/
+TestResults/
+packages/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Test and debug output
+*.pdb
+*.trx
+*.log
+
+# Packaging
+*.zip
+*.nupkg
+
+# Editors
+.idea/
+.vscode/
