@@ -1033,6 +1033,7 @@ namespace MiniSQLite.Forms
             }
 
             bool isView = objectType == DatabaseObjectType.View;
+            bool hasCompositePrimaryKey = GetMaxPrimaryKeyOrder(columns) > 1;
 
             foreach (ColumnInfo column in columns)
             {
@@ -1041,12 +1042,33 @@ namespace MiniSQLite.Forms
                 string defaultValue = isView
                     ? "N/A"
                     : (string.IsNullOrEmpty(column.DefaultValue) ? "—" : column.DefaultValue);
-                string primaryKey = isView ? "N/A" : (column.IsPrimaryKey ? "Yes" : "No");
+                string primaryKey = isView
+                    ? "N/A"
+                    : (column.IsPrimaryKey
+                        ? (hasCompositePrimaryKey
+                            ? "Yes (" + column.PrimaryKeyOrder.ToString(CultureInfo.CurrentCulture) + ")"
+                            : "Yes")
+                        : "No");
 
                 _structureGrid.Rows.Add(column.Name, dataType, notNull, defaultValue, primaryKey);
             }
 
             _structureGrid.ClearSelection();
+        }
+
+        private static int GetMaxPrimaryKeyOrder(IList<ColumnInfo> columns)
+        {
+            int maxOrder = 0;
+
+            foreach (ColumnInfo column in columns)
+            {
+                if (column.PrimaryKeyOrder > maxOrder)
+                {
+                    maxOrder = column.PrimaryKeyOrder;
+                }
+            }
+
+            return maxOrder;
         }
 
         private void BindPage(PageResult page)
