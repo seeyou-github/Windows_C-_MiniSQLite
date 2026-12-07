@@ -1,7 +1,10 @@
 using System;
 using System.Drawing;
+using System.IO;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using MiniSQLite.Helpers;
+using MiniSQLite.Services;
 
 namespace MiniSQLite.Forms
 {
@@ -12,6 +15,9 @@ namespace MiniSQLite.Forms
             ImageSize = new Size(16, 16),
             ColorDepth = ColorDepth.Depth32Bit
         };
+
+        private readonly DatabaseService _databaseService = new DatabaseService();
+        private bool _isBusy;
 
         private ToolStrip _toolStrip;
         private ToolStripButton _openButton;
@@ -46,10 +52,23 @@ namespace MiniSQLite.Forms
             ApplyInitialLayout();
         }
 
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (_isBusy)
+            {
+                e.Cancel = true;
+                _statusLabel.Text = "Please wait for the current database operation to finish.";
+                return;
+            }
+
+            base.OnFormClosing(e);
+        }
+
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
+                _databaseService.Dispose();
                 _toolbarImages.Dispose();
             }
 
@@ -79,6 +98,7 @@ namespace MiniSQLite.Forms
 
             ResumeLayout(false);
             PerformLayout();
+            UpdateDatabaseState();
         }
 
         private void ApplyInitialLayout()
@@ -478,34 +498,160 @@ namespace MiniSQLite.Forms
             return statusStrip;
         }
 
-        private void OpenButton_Click(object sender, EventArgs e)
+        private async void OpenButton_Click(object sender, EventArgs e)
         {
-            MessageBox.Show(
-                this,
-                "Database opening will be added in the next development phase.",
-                "MiniSQLite",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
+            if (_isBusy)
+            {
+                return;
+            }
+
+            using (var dialog = new OpenFileDialog())
+            {
+                dialog.Title = "Open SQLite Database";
+                dialog.Filter = FileHelper.DatabaseFileFilter;
+                dialog.CheckFileExists = true;
+                dialog.CheckPathExists = true;
+                dialog.Multiselect = false;
+                dialog.RestoreDirectory = true;
+
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                {
+                    return;
+                }
+
+                string fileName = dialog.FileName;
+                await RunDatabaseOperationAsync(
+                    () => _databaseService.Open(fileName),
+                    "Opening database...",
+                    "Database opened.",
+                    "Open database failed");
+            }
         }
 
-        private void RefreshButton_Click(object sender, EventArgs e)
+        private async void RefreshButton_Click(object sender, EventArgs e)
         {
-            MessageBox.Show(
-                this,
-                "No database is currently open.",
-                "MiniSQLite",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
+            if (_isBusy || !_databaseService.IsOpen)
+            {
+                return;
+            }
+
+            await RunDatabaseOperationAsync(
+                () => _databaseService.Reload(),
+                "Reloading database...",
+                "Database reloaded.",
+                "Reload database failed");
         }
 
-        private void CloseButton_Click(object sender, EventArgs e)
+        private async void CloseButton_Click(object sender, EventArgs e)
+        {
+            if (_isBusy || !_databaseService.IsOpen)
+            {
+                return;
+            }
+
+            await RunDatabaseOperationAsync(
+                () => _databaseService.Close(),
+                "Closing database...",
+                "Database closed.",
+                "Close database failed");
+        }
+
+        private async Task RunDatabaseOperationAsync(Action operation, string busyText, string successText, string errorTitle)
+        {
+            SetBusy(true, busyText);
+
+            Exception error = null;
+            try
+            {
+                await Task.Run(operation);
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+            finally
+            {
+                SetBusy(false, null);
+            }
+
+            UpdateDatabaseState();
+
+            if (error == null)
+            {
+                _statusLabel.Text = successText;
+            }
+            else
+            {
+                _statusLabel.Text = "Ready";
+                ShowDatabaseError(errorTitle, error);
+            }
+        }
+
+        private void SetBusy(bool busy, string statusText)
+        {
+            _isBusy = busy;
+            UseWaitCursor = busy;
+            _openButton.Enabled = !busy;
+            _refreshButton.Enabled = !busy && _databaseService.IsOpen;
+            _closeButton.Enabled = !busy && _databaseService.IsOpen;
+
+            if (statusText != null)
+            {
+                _statusLabel.Text = statusText;
+            }
+        }
+
+        private void UpdateDatabaseState()
+        {
+            bool isOpen = _databaseService.IsOpen;
+            _openButton.Enabled = !_isBusy;
+            _refreshButton.Enabled = !_isBusy && isOpen;
+            _closeButton.Enabled = !_isBusy && isOpen;
+
+            if (isOpen)
+            {
+                string path = _databaseService.DatabasePath;
+                string fileName = Path.GetFileName(path);
+                Text = "MiniSQLite - " + fileName;
+                _databasePathLabel.Text = path;
+                _databasePathLabel.ToolTipText = path;
+                SetTreeRoot(fileName);
+            }
+            else
+            {
+                Text = "MiniSQLite";
+                _databasePathLabel.Text = "No database opened";
+                _databasePathLabel.ToolTipText = string.Empty;
+                SetTreeRoot("No database opened");
+            }
+        }
+
+        private void SetTreeRoot(string rootText)
+        {
+            _databaseTree.BeginUpdate();
+            try
+            {
+                _databaseTree.Nodes.Clear();
+                var root = new TreeNode(rootText) { Name = "database" };
+                root.Nodes.Add(new TreeNode("Tables") { Name = "tables" });
+                root.Nodes.Add(new TreeNode("Views") { Name = "views" });
+                _databaseTree.Nodes.Add(root);
+                root.Expand();
+            }
+            finally
+            {
+                _databaseTree.EndUpdate();
+            }
+        }
+
+        private void ShowDatabaseError(string title, Exception exception)
         {
             MessageBox.Show(
                 this,
-                "No database is currently open.",
-                "MiniSQLite",
+                DatabaseErrorHelper.GetFriendlyMessage(exception),
+                title,
                 MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
+                MessageBoxIcon.Error);
         }
 
         private void AboutButton_Click(object sender, EventArgs e)
