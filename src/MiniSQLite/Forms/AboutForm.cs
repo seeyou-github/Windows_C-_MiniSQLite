@@ -25,7 +25,7 @@ namespace MiniSQLite.Forms
             ClientSize = new Size(430, 250);
             Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
             AutoScaleDimensions = new SizeF(96F, 96F);
-            AutoScaleMode = AutoScaleMode.Font;
+            AutoScaleMode = AutoScaleMode.Dpi;
             BackColor = SystemColors.Window;
 
             var titleLabel = new Label

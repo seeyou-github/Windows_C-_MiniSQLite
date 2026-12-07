@@ -66,7 +66,7 @@ namespace MiniSQLite.Forms
             MinimumSize = new Size(900, 560);
             Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
             AutoScaleDimensions = new SizeF(96F, 96F);
-            AutoScaleMode = AutoScaleMode.Font;
+            AutoScaleMode = AutoScaleMode.Dpi;
             KeyPreview = true;
 
             _toolStrip = CreateToolStrip();
