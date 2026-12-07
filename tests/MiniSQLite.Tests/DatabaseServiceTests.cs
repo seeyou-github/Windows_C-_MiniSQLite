@@ -61,7 +61,7 @@ namespace MiniSQLite.Tests
             string missingPath = Path.Combine(_tempDirectory, "missing.db");
             using (var service = new DatabaseService())
             {
-                Assert.ThrowsException<FileNotFoundException>(() => service.Open(missingPath));
+                Assert.Throws<FileNotFoundException>(() => service.Open(missingPath));
 
                 Assert.IsFalse(service.IsOpen);
                 Assert.IsNull(service.DatabasePath);
@@ -77,7 +77,7 @@ namespace MiniSQLite.Tests
 
             using (var service = new DatabaseService())
             {
-                Assert.ThrowsException<SQLiteException>(() => service.Open(textPath));
+                Assert.Throws<SQLiteException>(() => service.Open(textPath));
 
                 Assert.IsFalse(service.IsOpen);
                 Assert.IsNull(service.DatabasePath);
@@ -89,7 +89,7 @@ namespace MiniSQLite.Tests
         {
             using (var service = new DatabaseService())
             {
-                Assert.ThrowsException<ArgumentException>(() => service.Open(" "));
+                Assert.Throws<ArgumentException>(() => service.Open(" "));
             }
         }
 
@@ -185,7 +185,7 @@ namespace MiniSQLite.Tests
 
             using (var service = new DatabaseService())
             {
-                Assert.ThrowsException<FileNotFoundException>(() => service.Open(missingPath));
+                Assert.Throws<FileNotFoundException>(() => service.Open(missingPath));
             }
 
             Assert.IsFalse(File.Exists(missingPath));
@@ -205,7 +205,7 @@ namespace MiniSQLite.Tests
             using (SQLiteCommand command = service.Connection.CreateCommand())
             {
                 command.CommandText = sql;
-                return Assert.ThrowsException<SQLiteException>(() =>
+                return Assert.Throws<SQLiteException>(() =>
                 {
                     command.ExecuteNonQuery();
                 });
