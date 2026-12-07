@@ -875,7 +875,30 @@ namespace MiniSQLite.Forms
 
             _statusLabel.Text =
                 "Selected " + databaseObject.TypeDisplayName.ToLowerInvariant() + ": " + databaseObject.Name;
-            await LoadPageAsync(0);
+            bool dataLoaded = await LoadPageAsync(0);
+
+            if (_selectedObject != databaseObject)
+            {
+                return;
+            }
+
+            bool structureLoaded = await LoadStructureAsync(databaseObject);
+
+            if (_selectedObject != databaseObject)
+            {
+                return;
+            }
+
+            if (dataLoaded && structureLoaded)
+            {
+                int rowCount = _dataGrid.Rows.Count;
+                int columnCount = _structureGrid.Rows.Count;
+                _statusLabel.Text = rowCount == 0
+                    ? "No rows on this page. Loaded " +
+                      columnCount.ToString(CultureInfo.CurrentCulture) + " columns."
+                    : "Loaded " + rowCount.ToString(CultureInfo.CurrentCulture) +
+                      " rows and " + columnCount.ToString(CultureInfo.CurrentCulture) + " columns.";
+            }
         }
 
         private void ClearObjectContent()
@@ -888,12 +911,12 @@ namespace MiniSQLite.Forms
             UpdatePaginationState();
         }
 
-        private async Task LoadPageAsync(long pageIndex)
+        private async Task<bool> LoadPageAsync(long pageIndex)
         {
             DatabaseObject databaseObject = _selectedObject;
             if (databaseObject == null || !_databaseService.IsOpen || _isBusy)
             {
-                return;
+                return false;
             }
 
             if (pageIndex < 0)
@@ -923,7 +946,7 @@ namespace MiniSQLite.Forms
 
             if (_selectedObject != databaseObject)
             {
-                return;
+                return false;
             }
 
             if (error != null)
@@ -931,7 +954,7 @@ namespace MiniSQLite.Forms
                 ClearObjectContent();
                 _statusLabel.Text = "Ready";
                 ShowDatabaseError("Load data failed", error);
-                return;
+                return false;
             }
 
             _currentPage = pageIndex;
@@ -942,6 +965,88 @@ namespace MiniSQLite.Forms
             _statusLabel.Text = page.Data.Rows.Count == 0
                 ? "No rows on this page."
                 : "Loaded " + page.Data.Rows.Count.ToString(CultureInfo.CurrentCulture) + " rows.";
+            return true;
+        }
+
+        private async Task<bool> LoadStructureAsync(DatabaseObject databaseObject)
+        {
+            if (databaseObject == null || !_databaseService.IsOpen || _isBusy)
+            {
+                return false;
+            }
+
+            SetBusy(true, "Loading structure...");
+
+            IList<ColumnInfo> columns = null;
+            Exception error = null;
+            try
+            {
+                columns = await Task.Run(() => _schemaService.GetColumns(databaseObject));
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+            finally
+            {
+                SetBusy(false, null);
+            }
+
+            if (_selectedObject != databaseObject)
+            {
+                return false;
+            }
+
+            if (error != null)
+            {
+                _structureGrid.Rows.Clear();
+                _statusLabel.Text = "Structure information is not available.";
+                ShowDatabaseError("Load structure failed", error);
+                return false;
+            }
+
+            BindStructure(columns, databaseObject.ObjectType);
+
+            if (columns == null || columns.Count == 0)
+            {
+                _statusLabel.Text =
+                    "Structure information is not available for this " +
+                    databaseObject.TypeDisplayName.ToLowerInvariant() + ".";
+                return false;
+            }
+
+            _statusLabel.Text =
+                "Loaded structure: " + columns.Count.ToString(CultureInfo.CurrentCulture) + " columns.";
+            return true;
+        }
+
+        private void BindStructure(IList<ColumnInfo> columns, DatabaseObjectType objectType)
+        {
+            _structureGrid.Rows.Clear();
+
+            if (columns == null || columns.Count == 0)
+            {
+                int placeholderIndex = _structureGrid.Rows.Add();
+                _structureGrid.Rows[placeholderIndex].Cells[0].Value =
+                    "(No structure information available)";
+                return;
+            }
+
+            bool isView = objectType == DatabaseObjectType.View;
+
+            foreach (ColumnInfo column in columns)
+            {
+                string dataType = string.IsNullOrEmpty(column.DataType) ? "—" : column.DataType;
+                string notNull = isView ? "N/A" : (column.IsNotNull ? "Yes" : "No");
+                string defaultValue = isView
+                    ? "N/A"
+                    : (string.IsNullOrEmpty(column.DefaultValue) ? "—" : column.DefaultValue);
+                string primaryKey = isView ? "N/A" : (column.IsPrimaryKey ? "Yes" : "No");
+
+                _structureGrid.Rows.Add(column.Name, dataType, notNull, defaultValue, primaryKey);
+            }
+
+            _structureGrid.ClearSelection();
         }
 
         private void BindPage(PageResult page)

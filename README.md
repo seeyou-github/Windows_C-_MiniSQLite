@@ -11,25 +11,22 @@ MiniSQLite 是一个轻量级、绿色免安装的 Windows SQLite 数据库只�
 
 ## 当前阶段
 
-Phase 4：数据浏览。
+Phase 5：结构浏览。
 
 已完成：
 
 - Phase 1 的项目基础、基础窗口和 CI 流水线
 - Phase 2 的只读数据库打开、关闭、重新加载和异常处理
 - Phase 3 的对象树、Tables / Views 列表、对象选择和刷新
-- 点击表或视图后加载第一页数据
-- DataGridView 数据展示，支持列宽调整和点击列头排序
-- 分页浏览，默认每页 200 条，可切换 100 / 200 / 500 / 1000
-- 显示当前页、总页数和总记录数
-- 行号显示，行号按全局记录位置计算
-- NULL 显示为 `(NULL)`
-- BLOB 显示为 `[BLOB: N bytes]`，不在表格中加载完整二进制内容
-- 支持单元格复制、整行复制和 Ctrl+C 复制
-- 数据加载期间显示等待状态并禁用相关操作
-- 普通表使用 rowid 稳定分页，WITHOUT ROWID 表使用主键排序分页
+- Phase 4 的分页数据浏览、NULL / BLOB 显示、行号、复制和加载状态
+- Structure 标签页显示字段名称、数据类型、是否允许 NULL、默认值和主键属性
+- 普通表结构通过 `PRAGMA table_info` 读取
+- 复合主键按主键顺序标记
+- WITHOUT ROWID 表结构正常显示
+- 视图显示列名和可取得的类型信息，约束类字段标记为 `N/A`
+- 无法取得结构时显示明确提示，不伪造字段信息
 
-结构浏览和搜索功能将在后续阶段实现。当前版本不会修改任何数据库文件。
+搜索功能将在后续阶段实现。当前版本不会修改任何数据库文件。
 
 ## 使用
 
@@ -37,9 +34,10 @@ Phase 4：数据浏览。
 2. 点击 `Open`，选择 SQLite 数据库文件。
 3. 打开成功后，左侧显示 Tables 和 Views，状态栏显示数据库路径。
 4. 展开 Tables 或 Views，点击表或视图，右侧 Data 标签页显示第一页数据。
-5. 使用 First / Previous / Next / Last 翻页，或在 Rows per page 中切换每页记录数。
-6. 右键单元格可复制当前单元格或整行；也可以使用 Ctrl+C 复制选中单元格。
-7. 点击 `Refresh` 重新读取数据库对象，点击 `Close` 关闭当前数据库。
+5. 切换到 Structure 标签页，查看字段名称、类型、NULL 属性、默认值和主键信息。
+6. 使用 First / Previous / Next / Last 翻页，或在 Rows per page 中切换每页记录数。
+7. 右键单元格可复制当前单元格或整行；也可以使用 Ctrl+C 复制选中单元格。
+8. 点击 `Refresh` 重新读取数据库对象，点击 `Close` 关闭当前数据库。
 
 ## 目录结构
 
@@ -55,6 +53,7 @@ src/
     MiniSQLite.csproj
 tests/
   MiniSQLite.Tests/
+    ColumnInfoTests.cs
     DatabaseServiceTests.cs
     DataQueryServiceTests.cs
     IdentifierHelperTests.cs

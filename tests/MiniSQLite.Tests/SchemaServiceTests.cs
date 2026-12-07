@@ -153,6 +153,178 @@ namespace MiniSQLite.Tests
         }
 
         [TestMethod]
+        public void GetColumns_Table_ReturnsNameTypeNullDefaultAndPrimaryKey()
+        {
+            TestDatabaseFactory.ExecuteNonQuery(
+                _databasePath,
+                "CREATE TABLE structure_test (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, " +
+                "name TEXT NOT NULL DEFAULT 'unknown', " +
+                "score REAL DEFAULT 0.5, " +
+                "note TEXT);");
+
+            _databaseService.Open(_databasePath);
+
+            IList<ColumnInfo> columns = _schemaService.GetColumns(
+                new DatabaseObject("structure_test", DatabaseObjectType.Table));
+
+            Assert.AreEqual(4, columns.Count);
+
+            Assert.AreEqual("id", columns[0].Name);
+            Assert.AreEqual("INTEGER", columns[0].DataType);
+            Assert.IsFalse(columns[0].IsNotNull);
+            Assert.IsNull(columns[0].DefaultValue);
+            Assert.AreEqual(1, columns[0].PrimaryKeyOrder);
+            Assert.IsTrue(columns[0].IsPrimaryKey);
+
+            Assert.AreEqual("name", columns[1].Name);
+            Assert.AreEqual("TEXT", columns[1].DataType);
+            Assert.IsTrue(columns[1].IsNotNull);
+            Assert.AreEqual("'unknown'", columns[1].DefaultValue);
+            Assert.IsFalse(columns[1].IsPrimaryKey);
+
+            Assert.AreEqual("score", columns[2].Name);
+            Assert.AreEqual("REAL", columns[2].DataType);
+            Assert.IsFalse(columns[2].IsNotNull);
+            Assert.AreEqual("0.5", columns[2].DefaultValue);
+
+            Assert.AreEqual("note", columns[3].Name);
+            Assert.AreEqual("TEXT", columns[3].DataType);
+            Assert.IsFalse(columns[3].IsNotNull);
+            Assert.IsNull(columns[3].DefaultValue);
+        }
+
+        [TestMethod]
+        public void GetColumns_CompositePrimaryKey_PreservesColumnOrder()
+        {
+            TestDatabaseFactory.ExecuteNonQuery(
+                _databasePath,
+                "CREATE TABLE composite (" +
+                "a INTEGER NOT NULL, " +
+                "b TEXT NOT NULL, " +
+                "c TEXT, " +
+                "PRIMARY KEY (a, b));");
+
+            _databaseService.Open(_databasePath);
+
+            IList<ColumnInfo> columns = _schemaService.GetColumns(
+                new DatabaseObject("composite", DatabaseObjectType.Table));
+
+            Assert.AreEqual(3, columns.Count);
+            Assert.AreEqual(1, columns[0].PrimaryKeyOrder);
+            Assert.AreEqual(2, columns[1].PrimaryKeyOrder);
+            Assert.AreEqual(0, columns[2].PrimaryKeyOrder);
+            Assert.IsTrue(columns[0].IsPrimaryKey);
+            Assert.IsTrue(columns[1].IsPrimaryKey);
+            Assert.IsFalse(columns[2].IsPrimaryKey);
+            Assert.IsTrue(columns[0].IsNotNull);
+            Assert.IsTrue(columns[1].IsNotNull);
+        }
+
+        [TestMethod]
+        public void GetColumns_WithoutRowIdTable_ReturnsPrimaryKeyColumns()
+        {
+            TestDatabaseFactory.ExecuteNonQuery(
+                _databasePath,
+                "CREATE TABLE wr (id TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID;");
+
+            _databaseService.Open(_databasePath);
+
+            IList<ColumnInfo> columns = _schemaService.GetColumns(
+                new DatabaseObject("wr", DatabaseObjectType.Table));
+
+            Assert.AreEqual(2, columns.Count);
+            Assert.AreEqual("id", columns[0].Name);
+            Assert.IsTrue(columns[0].IsPrimaryKey);
+            Assert.AreEqual("value", columns[1].Name);
+            Assert.IsFalse(columns[1].IsPrimaryKey);
+        }
+
+        [TestMethod]
+        public void GetColumns_View_ReturnsViewColumns()
+        {
+            TestDatabaseFactory.ExecuteNonQuery(
+                _databasePath,
+                "CREATE VIEW item_summary AS SELECT id, name, note AS description FROM items;");
+
+            _databaseService.Open(_databasePath);
+
+            IList<ColumnInfo> columns = _schemaService.GetColumns(
+                new DatabaseObject("item_summary", DatabaseObjectType.View));
+
+            Assert.AreEqual(3, columns.Count);
+            Assert.AreEqual("id", columns[0].Name);
+            Assert.AreEqual("INTEGER", columns[0].DataType);
+            Assert.AreEqual("name", columns[1].Name);
+            Assert.AreEqual("TEXT", columns[1].DataType);
+            Assert.AreEqual("description", columns[2].Name);
+            Assert.AreEqual("TEXT", columns[2].DataType);
+            Assert.IsFalse(columns[0].IsPrimaryKey);
+            Assert.IsFalse(columns[1].IsPrimaryKey);
+            Assert.IsFalse(columns[2].IsPrimaryKey);
+        }
+
+        [TestMethod]
+        public void GetColumns_EmptyTable_ReturnsColumns()
+        {
+            TestDatabaseFactory.ExecuteNonQuery(
+                _databasePath,
+                "CREATE TABLE empty_structure (id INTEGER, name TEXT);");
+
+            _databaseService.Open(_databasePath);
+
+            IList<ColumnInfo> columns = _schemaService.GetColumns(
+                new DatabaseObject("empty_structure", DatabaseObjectType.Table));
+
+            Assert.AreEqual(2, columns.Count);
+            Assert.AreEqual("id", columns[0].Name);
+            Assert.AreEqual("name", columns[1].Name);
+        }
+
+        [TestMethod]
+        public void GetColumns_HandlesSpecialCharacterNames()
+        {
+            const string tableName = "odd \"table\" 中文";
+            TestDatabaseFactory.ExecuteNonQuery(
+                _databasePath,
+                "CREATE TABLE \"odd \"\"table\"\" 中文\" (" +
+                "\"first name\" TEXT NOT NULL DEFAULT 'hello world', " +
+                "\"quo\"\"te\" INTEGER PRIMARY KEY);");
+
+            _databaseService.Open(_databasePath);
+
+            IList<ColumnInfo> columns = _schemaService.GetColumns(
+                new DatabaseObject(tableName, DatabaseObjectType.Table));
+
+            Assert.AreEqual(2, columns.Count);
+            Assert.AreEqual("first name", columns[0].Name);
+            Assert.AreEqual("TEXT", columns[0].DataType);
+            Assert.IsTrue(columns[0].IsNotNull);
+            Assert.AreEqual("'hello world'", columns[0].DefaultValue);
+            Assert.AreEqual("quo\"te", columns[1].Name);
+            Assert.AreEqual("INTEGER", columns[1].DataType);
+            Assert.IsTrue(columns[1].IsPrimaryKey);
+        }
+
+        [TestMethod]
+        public void GetColumns_NullDatabaseObject_ThrowsArgumentNullException()
+        {
+            Assert.Throws<ArgumentNullException>(() =>
+            {
+                _schemaService.GetColumns(null);
+            });
+        }
+
+        [TestMethod]
+        public void GetColumns_WithoutOpenConnection_ThrowsInvalidOperation()
+        {
+            Assert.Throws<InvalidOperationException>(() =>
+            {
+                _schemaService.GetColumns(new DatabaseObject("items", DatabaseObjectType.Table));
+            });
+        }
+
+        [TestMethod]
         public void Constructor_NullDatabaseService_ThrowsArgumentNullException()
         {
             Assert.Throws<ArgumentNullException>(() =>

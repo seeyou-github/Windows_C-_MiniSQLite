@@ -23,18 +23,18 @@
 
 ## 当前实现
 
-Phase 4 已实现：
+Phase 5 已实现：
 
-- `Models/PageResult.cs`：分页查询结果模型
-- `Services/DataQueryService.cs`：分页查询、总数统计、rowid / 主键稳定排序、NULL 与 BLOB 格式化
-- `Helpers/IdentifierHelper.cs`：SQLite 标识符验证与双引号转义
-- `Forms/MainForm.cs`：DataGridView 数据绑定、分页按钮、每页记录数、行号、复制和加载状态
-- `tests/MiniSQLite.Tests/DataQueryServiceTests.cs`：分页、NULL、BLOB、空表、无主键表、WITHOUT ROWID、视图、特殊名称和大表测试
-- `tests/MiniSQLite.Tests/IdentifierHelperTests.cs`：标识符引用与特殊字符测试
+- `Models/ColumnInfo.cs`：字段名称、数据类型、NULL 属性、默认值和主键顺序模型
+- `Services/SchemaService.cs`：新增 `GetColumns`，使用 `PRAGMA table_info` 读取表或视图结构
+- `Forms/MainForm.cs`：Structure 标签页展示字段名称、类型、NULL、默认值和主键
+- 普通表显示完整约束信息；视图显示列名和可取得的类型，约束字段标记为 `N/A`
+- 无法取得结构时显示明确提示，不伪造字段信息
+- `tests/MiniSQLite.Tests/SchemaServiceTests.cs`：普通表、复合主键、WITHOUT ROWID、视图、空表、特殊字符名称和错误参数测试
 
-Phase 3 的对象树、`Services/SchemaService.cs` 和只读安全设计继续保留。
+Phase 4 的分页数据浏览、`Services/DataQueryService.cs`、NULL / BLOB 处理和复制功能继续保留。
 
-结构浏览属于 Phase 5，搜索属于 Phase 6。
+搜索属于 Phase 6。
 
 ## 构建与测试
 
