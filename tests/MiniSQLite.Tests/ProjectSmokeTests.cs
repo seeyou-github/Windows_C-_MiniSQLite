@@ -33,5 +33,24 @@ namespace MiniSQLite.Tests
             Assembly assembly = typeof(MainForm).Assembly;
             Assert.IsNotNull(assembly.EntryPoint);
         }
+
+        [STATestMethod]
+        public void MainForm_CanBeConstructed()
+        {
+            using (var form = new MainForm())
+            {
+                StringAssert.Contains(form.Text, "MiniSQLite");
+                Assert.IsTrue(form.Controls.Count > 0);
+            }
+        }
+
+        [STATestMethod]
+        public void AboutForm_CanBeConstructed()
+        {
+            using (var form = new AboutForm())
+            {
+                StringAssert.Contains(form.Text, "About MiniSQLite");
+            }
+        }
     }
 }
