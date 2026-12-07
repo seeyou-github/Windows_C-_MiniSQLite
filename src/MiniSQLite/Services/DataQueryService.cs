@@ -24,6 +24,15 @@ namespace MiniSQLite.Services
 
         public PageResult GetPage(DatabaseObject databaseObject, long offset, int limit)
         {
+            return GetPage(databaseObject, offset, limit, null);
+        }
+
+        public PageResult GetPage(
+            DatabaseObject databaseObject,
+            long offset,
+            int limit,
+            SearchCriteria search)
+        {
             if (databaseObject == null)
             {
                 throw new ArgumentNullException(nameof(databaseObject));
@@ -46,9 +55,12 @@ namespace MiniSQLite.Services
                 throw new InvalidOperationException("The selected object has no columns.");
             }
 
+            SearchFilter filter = BuildSearchFilter(columns, search);
+
             string sql =
                 "SELECT " + BuildSelectList(columns) +
                 " FROM " + IdentifierHelper.QuoteIdentifier(databaseObject.Name) +
+                filter.WhereSql +
                 BuildOrderBy(connection, databaseObject, columns) +
                 " LIMIT @limit OFFSET @offset;";
 
@@ -60,6 +72,10 @@ namespace MiniSQLite.Services
                 command.CommandText = sql;
                 command.Parameters.AddWithValue("@limit", limit);
                 command.Parameters.AddWithValue("@offset", offset);
+                if (filter.IsActive)
+                {
+                    command.Parameters.AddWithValue("@pattern", filter.Pattern);
+                }
 
                 using (SQLiteDataReader reader = command.ExecuteReader())
                 {
@@ -82,7 +98,7 @@ namespace MiniSQLite.Services
                 }
             }
 
-            long totalRows = GetRowCount(connection, databaseObject.Name);
+            long totalRows = GetRowCount(connection, databaseObject.Name, filter);
             return new PageResult(table, totalRows);
         }
 
@@ -116,6 +132,67 @@ namespace MiniSQLite.Services
             }
 
             return columns;
+        }
+
+        private static SearchFilter BuildSearchFilter(
+            IList<ColumnDefinition> columns,
+            SearchCriteria search)
+        {
+            if (search == null || !search.HasKeyword)
+            {
+                return SearchFilter.Empty;
+            }
+
+            string pattern = "%" + EscapeLikePattern(search.Keyword) + "%";
+
+            if (!string.IsNullOrEmpty(search.ColumnName))
+            {
+                ColumnDefinition column = FindColumn(columns, search.ColumnName);
+                if (column == null)
+                {
+                    throw new ArgumentException(
+                        "The search column does not exist in the selected object.",
+                        nameof(search));
+                }
+
+                return new SearchFilter(" WHERE " + BuildLikeCondition(column.Name), pattern);
+            }
+
+            var conditions = new List<string>();
+            foreach (ColumnDefinition column in columns)
+            {
+                conditions.Add(BuildLikeCondition(column.Name));
+            }
+
+            return new SearchFilter(" WHERE (" + string.Join(" OR ", conditions) + ")", pattern);
+        }
+
+        private static string BuildLikeCondition(string columnName)
+        {
+            string quotedName = IdentifierHelper.QuoteIdentifier(columnName);
+            return "(CASE WHEN typeof(" + quotedName + ") = 'blob' THEN 0 " +
+                   "ELSE CAST(" + quotedName + " AS TEXT) LIKE @pattern ESCAPE '\\' END)";
+        }
+
+        private static ColumnDefinition FindColumn(IList<ColumnDefinition> columns, string name)
+        {
+            foreach (ColumnDefinition column in columns)
+            {
+                if (string.Equals(column.Name, name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return column;
+                }
+            }
+
+            return null;
+        }
+
+        private static string EscapeLikePattern(string value)
+        {
+            return value
+                .Replace("\\", "\\\\")
+                .Replace("%", "\\%")
+                .Replace("_", "\\_");
         }
 
         private static string BuildSelectList(IList<ColumnDefinition> columns)
@@ -261,11 +338,22 @@ namespace MiniSQLite.Services
             return string.Join(", ", quotedNames);
         }
 
-        private static long GetRowCount(SQLiteConnection connection, string objectName)
+        private static long GetRowCount(
+            SQLiteConnection connection,
+            string objectName,
+            SearchFilter filter)
         {
             using (SQLiteCommand command = connection.CreateCommand())
             {
-                command.CommandText = "SELECT COUNT(*) FROM " + IdentifierHelper.QuoteIdentifier(objectName) + ";";
+                command.CommandText =
+                    "SELECT COUNT(*) FROM " + IdentifierHelper.QuoteIdentifier(objectName) +
+                    filter.WhereSql + ";";
+
+                if (filter.IsActive)
+                {
+                    command.Parameters.AddWithValue("@pattern", filter.Pattern);
+                }
+
                 object result = command.ExecuteScalar();
                 return Convert.ToInt64(result, CultureInfo.InvariantCulture);
             }
@@ -311,6 +399,26 @@ namespace MiniSQLite.Services
 
             usedNames.Add(candidate);
             return candidate;
+        }
+
+        private sealed class SearchFilter
+        {
+            public static readonly SearchFilter Empty = new SearchFilter(string.Empty, null);
+
+            public SearchFilter(string whereSql, string pattern)
+            {
+                WhereSql = whereSql;
+                Pattern = pattern;
+            }
+
+            public string WhereSql { get; private set; }
+
+            public string Pattern { get; private set; }
+
+            public bool IsActive
+            {
+                get { return Pattern != null; }
+            }
         }
 
         private sealed class ColumnDefinition

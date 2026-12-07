@@ -23,18 +23,17 @@
 
 ## 当前实现
 
-Phase 5 已实现：
+Phase 6 已实现：
 
-- `Models/ColumnInfo.cs`：字段名称、数据类型、NULL 属性、默认值和主键顺序模型
-- `Services/SchemaService.cs`：新增 `GetColumns`，使用 `PRAGMA table_info` 读取表或视图结构
-- `Forms/MainForm.cs`：Structure 标签页展示字段名称、类型、NULL、默认值和主键
-- 普通表显示完整约束信息；视图显示列名和可取得的类型，约束字段标记为 `N/A`
-- 无法取得结构时显示明确提示，不伪造字段信息
-- `tests/MiniSQLite.Tests/SchemaServiceTests.cs`：普通表、复合主键、WITHOUT ROWID、视图、空表、特殊字符名称和错误参数测试
+- `Models/SearchCriteria.cs`：搜索列和关键字模型，忽略关键字开头的 UTF-8 BOM
+- `Services/DataQueryService.cs`：新增带搜索条件的分页查询，使用参数化 `LIKE`，转义 `%`、`_`、`\`，BLOB 值不参与文本匹配，返回过滤后的总数
+- `Forms/MainForm.cs`：搜索框、列选择、Search / Clear、Enter 搜索、过滤后的分页和记录数显示
+- `tests/MiniSQLite.Tests/DataQueryServiceTests.cs`：全列 / 指定列、大小写、通配符、特殊字符、视图、WITHOUT ROWID、BLOB、分页、BOM 和错误列名测试
+- `tests/MiniSQLite.Tests/SearchCriteriaTests.cs`：搜索条件模型和 BOM 处理测试
 
-Phase 4 的分页数据浏览、`Services/DataQueryService.cs`、NULL / BLOB 处理和复制功能继续保留。
+Phase 5 的结构浏览、`Services/SchemaService.cs` 和 Phase 4 的分页数据浏览继续保留。
 
-搜索属于 Phase 6。
+Phase 7 将继续完善异常处理、测试覆盖和发布检查。
 
 ## 构建与测试
 

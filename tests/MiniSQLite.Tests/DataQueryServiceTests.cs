@@ -262,6 +262,281 @@ namespace MiniSQLite.Tests
         }
 
         [TestMethod]
+        public void GetPage_SearchAllColumns_MatchesKeyword()
+        {
+            _databaseService.Open(_databasePath);
+
+            PageResult page = _dataQueryService.GetPage(
+                new DatabaseObject("items", DatabaseObjectType.Table),
+                0,
+                200,
+                new SearchCriteria(null, "alpha"));
+
+            Assert.AreEqual(1L, page.TotalRows);
+            Assert.AreEqual(1, page.Data.Rows.Count);
+            Assert.AreEqual("1", page.Data.Rows[0]["id"]);
+            Assert.AreEqual("alpha", page.Data.Rows[0]["name"]);
+        }
+
+        [TestMethod]
+        public void GetPage_SearchSpecificColumn_OnlyMatchesSelectedColumn()
+        {
+            _databaseService.Open(_databasePath);
+            var items = new DatabaseObject("items", DatabaseObjectType.Table);
+
+            PageResult namePage = _dataQueryService.GetPage(
+                items, 0, 200, new SearchCriteria("name", "hello"));
+            PageResult notePage = _dataQueryService.GetPage(
+                items, 0, 200, new SearchCriteria("note", "hello"));
+            PageResult caseInsensitiveColumnPage = _dataQueryService.GetPage(
+                items, 0, 200, new SearchCriteria("NAME", "alpha"));
+
+            Assert.AreEqual(0L, namePage.TotalRows);
+            Assert.AreEqual(0, namePage.Data.Rows.Count);
+
+            Assert.AreEqual(1L, notePage.TotalRows);
+            Assert.AreEqual("2", notePage.Data.Rows[0]["id"]);
+
+            Assert.AreEqual(1L, caseInsensitiveColumnPage.TotalRows);
+            Assert.AreEqual("1", caseInsensitiveColumnPage.Data.Rows[0]["id"]);
+        }
+
+        [TestMethod]
+        public void GetPage_SearchIsCaseInsensitiveForAscii()
+        {
+            _databaseService.Open(_databasePath);
+
+            PageResult page = _dataQueryService.GetPage(
+                new DatabaseObject("items", DatabaseObjectType.Table),
+                0,
+                200,
+                new SearchCriteria(null, "ALPHA"));
+
+            Assert.AreEqual(1L, page.TotalRows);
+            Assert.AreEqual("alpha", page.Data.Rows[0]["name"]);
+        }
+
+        [TestMethod]
+        public void GetPage_SearchEmptyKeyword_ReturnsAllRows()
+        {
+            _databaseService.Open(_databasePath);
+
+            PageResult page = _dataQueryService.GetPage(
+                new DatabaseObject("items", DatabaseObjectType.Table),
+                0,
+                200,
+                new SearchCriteria(null, string.Empty));
+
+            Assert.AreEqual(2L, page.TotalRows);
+            Assert.AreEqual(2, page.Data.Rows.Count);
+        }
+
+        [TestMethod]
+        public void GetPage_SearchNoResults_ReturnsEmptyPage()
+        {
+            _databaseService.Open(_databasePath);
+
+            PageResult page = _dataQueryService.GetPage(
+                new DatabaseObject("items", DatabaseObjectType.Table),
+                0,
+                200,
+                new SearchCriteria(null, "does-not-exist"));
+
+            Assert.AreEqual(0L, page.TotalRows);
+            Assert.AreEqual(0, page.Data.Rows.Count);
+            Assert.AreEqual(4, page.Data.Columns.Count);
+        }
+
+        [TestMethod]
+        public void GetPage_SearchInvalidColumn_ThrowsArgumentException()
+        {
+            _databaseService.Open(_databasePath);
+
+            Assert.Throws<ArgumentException>(() =>
+            {
+                _dataQueryService.GetPage(
+                    new DatabaseObject("items", DatabaseObjectType.Table),
+                    0,
+                    200,
+                    new SearchCriteria("missing", "alpha"));
+            });
+        }
+
+        [TestMethod]
+        public void GetPage_SearchEscapesLikeWildcardsAndSpecialCharacters()
+        {
+            TestDatabaseFactory.ExecuteNonQuery(
+                _databasePath,
+                "CREATE TABLE search_specials (id INTEGER PRIMARY KEY, value TEXT);" +
+                "INSERT INTO search_specials (value) VALUES ('100%');" +
+                "INSERT INTO search_specials (value) VALUES ('a_b');" +
+                "INSERT INTO search_specials (value) VALUES ('back\\slash');" +
+                "INSERT INTO search_specials (value) VALUES ('O''Brien');" +
+                "INSERT INTO search_specials (value) VALUES ('plain');");
+
+            _databaseService.Open(_databasePath);
+            var table = new DatabaseObject("search_specials", DatabaseObjectType.Table);
+
+            Assert.AreEqual(1L, SearchCount(table, "100%"));
+            Assert.AreEqual(1L, SearchCount(table, "a_b"));
+            Assert.AreEqual(1L, SearchCount(table, "back\\slash"));
+            Assert.AreEqual(1L, SearchCount(table, "O'Brien"));
+            Assert.AreEqual(1L, SearchCount(table, "%"));
+            Assert.AreEqual(1L, SearchCount(table, "_"));
+            Assert.AreEqual(1L, SearchCount(table, "\\"));
+        }
+
+        [TestMethod]
+        public void GetPage_SearchPagination_ReturnsFilteredTotalAndStablePages()
+        {
+            TestDatabaseFactory.ExecuteNonQuery(
+                _databasePath,
+                "CREATE TABLE search_page (id INTEGER PRIMARY KEY, value TEXT);" +
+                "INSERT INTO search_page (value) VALUES ('match-1');" +
+                "INSERT INTO search_page (value) VALUES ('other-1');" +
+                "INSERT INTO search_page (value) VALUES ('match-2');" +
+                "INSERT INTO search_page (value) VALUES ('match-3');" +
+                "INSERT INTO search_page (value) VALUES ('other-2');" +
+                "INSERT INTO search_page (value) VALUES ('match-4');" +
+                "INSERT INTO search_page (value) VALUES ('match-5');");
+
+            _databaseService.Open(_databasePath);
+            var table = new DatabaseObject("search_page", DatabaseObjectType.Table);
+            var criteria = new SearchCriteria(null, "match");
+
+            PageResult first = _dataQueryService.GetPage(table, 0, 2, criteria);
+            PageResult second = _dataQueryService.GetPage(table, 2, 2, criteria);
+            PageResult third = _dataQueryService.GetPage(table, 4, 2, criteria);
+
+            Assert.AreEqual(5L, first.TotalRows);
+            Assert.AreEqual(2, first.Data.Rows.Count);
+            Assert.AreEqual("match-1", first.Data.Rows[0]["value"]);
+            Assert.AreEqual("match-2", first.Data.Rows[1]["value"]);
+
+            Assert.AreEqual(2, second.Data.Rows.Count);
+            Assert.AreEqual("match-3", second.Data.Rows[0]["value"]);
+            Assert.AreEqual("match-4", second.Data.Rows[1]["value"]);
+
+            Assert.AreEqual(1, third.Data.Rows.Count);
+            Assert.AreEqual("match-5", third.Data.Rows[0]["value"]);
+        }
+
+        [TestMethod]
+        public void GetPage_SearchSpecialCharacterColumnNames_Works()
+        {
+            _databaseService.Open(_databasePath);
+            var table = new DatabaseObject("special_columns", DatabaseObjectType.Table);
+
+            Assert.AreEqual(1L, SearchCount(table, "世界"));
+            Assert.AreEqual(1L, SearchColumnCount(table, "first name", "hello"));
+            Assert.AreEqual(1L, SearchColumnCount(table, "中文列", "世界"));
+            Assert.AreEqual(1L, SearchColumnCount(table, "quo\"te", "42"));
+        }
+
+        [TestMethod]
+        public void GetPage_SearchView_Works()
+        {
+            _databaseService.Open(_databasePath);
+
+            PageResult page = _dataQueryService.GetPage(
+                new DatabaseObject("item_view", DatabaseObjectType.View),
+                0,
+                200,
+                new SearchCriteria(null, "alpha"));
+
+            Assert.AreEqual(1L, page.TotalRows);
+            Assert.AreEqual("1", page.Data.Rows[0]["id"]);
+            Assert.AreEqual("alpha", page.Data.Rows[0]["name"]);
+        }
+
+        [TestMethod]
+        public void GetPage_SearchWithoutRowIdTable_Works()
+        {
+            _databaseService.Open(_databasePath);
+
+            PageResult page = _dataQueryService.GetPage(
+                new DatabaseObject("wr", DatabaseObjectType.Table),
+                0,
+                200,
+                new SearchCriteria("id", "a"));
+
+            Assert.AreEqual(1L, page.TotalRows);
+            Assert.AreEqual("a", page.Data.Rows[0]["id"]);
+        }
+
+        [TestMethod]
+        public void GetPage_SearchSkipsBlobValues()
+        {
+            TestDatabaseFactory.ExecuteNonQuery(
+                _databasePath,
+                "CREATE TABLE blob_search (id INTEGER PRIMARY KEY, data BLOB);" +
+                "INSERT INTO blob_search (data) VALUES (X'616C706861');");
+
+            _databaseService.Open(_databasePath);
+            var table = new DatabaseObject("blob_search", DatabaseObjectType.Table);
+
+            Assert.AreEqual(0L, SearchCount(table, "alpha"));
+            Assert.AreEqual(0L, SearchColumnCount(table, "data", "alpha"));
+        }
+
+        [TestMethod]
+        public void GetPage_SearchKeywordWithUtf8Bom_StripsBom()
+        {
+            _databaseService.Open(_databasePath);
+
+            PageResult page = _dataQueryService.GetPage(
+                new DatabaseObject("items", DatabaseObjectType.Table),
+                0,
+                200,
+                new SearchCriteria(null, "\uFEFFalpha"));
+
+            Assert.AreEqual(1L, page.TotalRows);
+            Assert.AreEqual("alpha", page.Data.Rows[0]["name"]);
+        }
+
+        [TestMethod]
+        public void GetPage_SearchNumericValue_Matches()
+        {
+            _databaseService.Open(_databasePath);
+
+            PageResult page = _dataQueryService.GetPage(
+                new DatabaseObject("items", DatabaseObjectType.Table),
+                0,
+                200,
+                new SearchCriteria("id", "2"));
+
+            Assert.AreEqual(1L, page.TotalRows);
+            Assert.AreEqual("2", page.Data.Rows[0]["id"]);
+        }
+
+        [TestMethod]
+        public void GetPage_SearchNullCriteria_ReturnsAllRows()
+        {
+            _databaseService.Open(_databasePath);
+
+            PageResult page = _dataQueryService.GetPage(
+                new DatabaseObject("items", DatabaseObjectType.Table),
+                0,
+                200,
+                null);
+
+            Assert.AreEqual(2L, page.TotalRows);
+            Assert.AreEqual(2, page.Data.Rows.Count);
+        }
+
+        private long SearchCount(DatabaseObject table, string keyword)
+        {
+            return _dataQueryService.GetPage(
+                table, 0, 200, new SearchCriteria(null, keyword)).TotalRows;
+        }
+
+        private long SearchColumnCount(DatabaseObject table, string columnName, string keyword)
+        {
+            return _dataQueryService.GetPage(
+                table, 0, 200, new SearchCriteria(columnName, keyword)).TotalRows;
+        }
+
+        [TestMethod]
         public void GetPage_InvalidArguments_Throw()
         {
             var table = new DatabaseObject("items", DatabaseObjectType.Table);

@@ -11,7 +11,7 @@ MiniSQLite 是一个轻量级、绿色免安装的 Windows SQLite 数据库只�
 
 ## 当前阶段
 
-Phase 5：结构浏览。
+Phase 6：搜索。
 
 已完成：
 
@@ -19,14 +19,17 @@ Phase 5：结构浏览。
 - Phase 2 的只读数据库打开、关闭、重新加载和异常处理
 - Phase 3 的对象树、Tables / Views 列表、对象选择和刷新
 - Phase 4 的分页数据浏览、NULL / BLOB 显示、行号、复制和加载状态
-- Structure 标签页显示字段名称、数据类型、是否允许 NULL、默认值和主键属性
-- 普通表结构通过 `PRAGMA table_info` 读取
-- 复合主键按主键顺序标记
-- WITHOUT ROWID 表结构正常显示
-- 视图显示列名和可取得的类型信息，约束类字段标记为 `N/A`
-- 无法取得结构时显示明确提示，不伪造字段信息
+- Phase 5 的 Structure 结构浏览、字段类型、NULL、默认值和主键信息
+- 搜索框支持当前表或视图数据搜索
+- 可选择全部列或指定列搜索
+- 使用参数化查询和 `LIKE` 关键字匹配
+- 自动转义 `%`、`_`、`\`，支持中文、引号和特殊字符
+- 忽略搜索关键字开头的 UTF-8 BOM
+- BLOB 值不参与文本搜索
+- 搜索结果使用 `LIMIT` / `OFFSET` 分页，并显示过滤后的总记录数
+- Clear 清除搜索条件并恢复完整数据
 
-搜索功能将在后续阶段实现。当前版本不会修改任何数据库文件。
+当前版本不会修改任何数据库文件。搜索使用 `LIKE` 扫描，超大表上的首次搜索可能较慢，后续阶段继续优化。
 
 ## 使用
 
@@ -34,10 +37,12 @@ Phase 5：结构浏览。
 2. 点击 `Open`，选择 SQLite 数据库文件。
 3. 打开成功后，左侧显示 Tables 和 Views，状态栏显示数据库路径。
 4. 展开 Tables 或 Views，点击表或视图，右侧 Data 标签页显示第一页数据。
-5. 切换到 Structure 标签页，查看字段名称、类型、NULL 属性、默认值和主键信息。
-6. 使用 First / Previous / Next / Last 翻页，或在 Rows per page 中切换每页记录数。
-7. 右键单元格可复制当前单元格或整行；也可以使用 Ctrl+C 复制选中单元格。
-8. 点击 `Refresh` 重新读取数据库对象，点击 `Close` 关闭当前数据库。
+5. 在搜索框中输入关键字，选择 `All columns` 或指定列，点击 `Search` 或按 Enter。
+6. 搜索结果可继续使用 First / Previous / Next / Last 翻页，或在 Rows per page 中切换每页记录数。
+7. 点击 `Clear` 清除搜索条件并恢复完整数据。
+8. 切换到 Structure 标签页，查看字段名称、类型、NULL 属性、默认值和主键信息。
+9. 右键单元格可复制当前单元格或整行；也可以使用 Ctrl+C 复制选中单元格。
+10. 点击 `Refresh` 重新读取数据库对象，点击 `Close` 关闭当前数据库。
 
 ## 目录结构
 
@@ -59,6 +64,7 @@ tests/
     IdentifierHelperTests.cs
     ProjectSmokeTests.cs
     SchemaServiceTests.cs
+    SearchCriteriaTests.cs
     TestDatabaseFactory.cs
     MiniSQLite.Tests.csproj
 .github/

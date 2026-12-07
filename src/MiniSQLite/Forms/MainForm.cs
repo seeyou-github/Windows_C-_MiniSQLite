@@ -14,6 +14,8 @@ namespace MiniSQLite.Forms
 {
     public class MainForm : Form
     {
+        private const string AllColumnsSearchText = "All columns";
+
         private readonly ImageList _toolbarImages = new ImageList
         {
             ImageSize = new Size(16, 16),
@@ -41,9 +43,11 @@ namespace MiniSQLite.Forms
         private SplitContainer _splitContainer;
         private TreeView _databaseTree;
         private TabControl _contentTabs;
+        private ComboBox _searchColumnCombo;
         private TextBox _searchBox;
         private Button _searchButton;
         private Button _clearSearchButton;
+        private SearchCriteria _searchCriteria;
         private DataGridView _dataGrid;
         private DataGridView _structureGrid;
         private Button _firstPageButton;
@@ -321,10 +325,30 @@ namespace MiniSQLite.Forms
 
             _searchBox = new TextBox
             {
-                Width = 260,
+                Width = 220,
                 Margin = new Padding(0, 3, 6, 0),
-                Enabled = false
+                Enabled = false,
+                AccessibleName = "Search keyword"
             };
+            _searchBox.KeyDown += SearchBox_KeyDown;
+
+            var inLabel = new Label
+            {
+                Text = "in",
+                AutoSize = true,
+                Margin = new Padding(0, 6, 6, 0)
+            };
+
+            _searchColumnCombo = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Width = 150,
+                Margin = new Padding(0, 3, 6, 0),
+                Enabled = false,
+                AccessibleName = "Search column"
+            };
+            _searchColumnCombo.Items.Add(new SearchColumnChoice(null));
+            _searchColumnCombo.SelectedIndex = 0;
 
             _searchButton = new Button
             {
@@ -333,6 +357,7 @@ namespace MiniSQLite.Forms
                 Enabled = false,
                 Margin = new Padding(0, 0, 6, 0)
             };
+            _searchButton.Click += SearchButton_Click;
 
             _clearSearchButton = new Button
             {
@@ -341,9 +366,12 @@ namespace MiniSQLite.Forms
                 Enabled = false,
                 Margin = Padding.Empty
             };
+            _clearSearchButton.Click += ClearSearchButton_Click;
 
             panel.Controls.Add(label);
             panel.Controls.Add(_searchBox);
+            panel.Controls.Add(inLabel);
+            panel.Controls.Add(_searchColumnCombo);
             panel.Controls.Add(_searchButton);
             panel.Controls.Add(_clearSearchButton);
             return panel;
@@ -903,6 +931,7 @@ namespace MiniSQLite.Forms
 
         private void ClearObjectContent()
         {
+            ResetSearch();
             _dataGrid.DataSource = null;
             _dataGrid.Columns.Clear();
             _structureGrid.Rows.Clear();
@@ -926,6 +955,7 @@ namespace MiniSQLite.Forms
 
             int pageSize = GetPageSize();
             long offset = pageIndex * pageSize;
+            SearchCriteria searchCriteria = _searchCriteria;
 
             SetBusy(true, "Loading data...");
 
@@ -933,7 +963,8 @@ namespace MiniSQLite.Forms
             Exception error = null;
             try
             {
-                page = await Task.Run(() => _dataQueryService.GetPage(databaseObject, offset, pageSize));
+                page = await Task.Run(
+                    () => _dataQueryService.GetPage(databaseObject, offset, pageSize, searchCriteria));
             }
             catch (Exception ex)
             {
@@ -962,9 +993,11 @@ namespace MiniSQLite.Forms
             BindPage(page);
             UpdatePaginationState();
 
+            bool isFiltered = searchCriteria != null && searchCriteria.HasKeyword;
             _statusLabel.Text = page.Data.Rows.Count == 0
-                ? "No rows on this page."
-                : "Loaded " + page.Data.Rows.Count.ToString(CultureInfo.CurrentCulture) + " rows.";
+                ? (isFiltered ? "No matching rows on this page." : "No rows on this page.")
+                : "Loaded " + page.Data.Rows.Count.ToString(CultureInfo.CurrentCulture) +
+                  (isFiltered ? " matching rows." : " rows.");
             return true;
         }
 
@@ -1006,6 +1039,7 @@ namespace MiniSQLite.Forms
             }
 
             BindStructure(columns, databaseObject.ObjectType);
+            PopulateSearchColumns(columns);
 
             if (columns == null || columns.Count == 0)
             {
@@ -1071,6 +1105,47 @@ namespace MiniSQLite.Forms
             return maxOrder;
         }
 
+        private void PopulateSearchColumns(IList<ColumnInfo> columns)
+        {
+            if (_searchColumnCombo == null)
+            {
+                return;
+            }
+
+            _searchColumnCombo.BeginUpdate();
+            try
+            {
+                _searchColumnCombo.Items.Clear();
+                _searchColumnCombo.Items.Add(new SearchColumnChoice(null));
+
+                if (columns != null)
+                {
+                    foreach (ColumnInfo column in columns)
+                    {
+                        _searchColumnCombo.Items.Add(new SearchColumnChoice(column.Name));
+                    }
+                }
+
+                _searchColumnCombo.SelectedIndex = 0;
+            }
+            finally
+            {
+                _searchColumnCombo.EndUpdate();
+            }
+        }
+
+        private void ResetSearch()
+        {
+            _searchCriteria = null;
+
+            if (_searchBox != null)
+            {
+                _searchBox.Text = string.Empty;
+            }
+
+            PopulateSearchColumns(null);
+        }
+
         private void BindPage(PageResult page)
         {
             _dataGrid.DataSource = null;
@@ -1122,6 +1197,7 @@ namespace MiniSQLite.Forms
         {
             bool hasSelection = _selectedObject != null && _databaseService.IsOpen;
             bool canNavigate = hasSelection && !_isBusy;
+            bool isSearchActive = _searchCriteria != null && _searchCriteria.HasKeyword;
             long pageCount = GetPageCount();
 
             _firstPageButton.Enabled = canNavigate && _currentPage > 0;
@@ -1135,9 +1211,14 @@ namespace MiniSQLite.Forms
                 : "Page 1 / 1";
 
             _recordCountLabel.Text = hasSelection
-                ? _totalRows.ToString("N0", CultureInfo.CurrentCulture) + " records"
+                ? _totalRows.ToString("N0", CultureInfo.CurrentCulture) +
+                  (isSearchActive ? " matches" : " records")
                 : "0 records";
 
+            _searchBox.Enabled = canNavigate;
+            _searchButton.Enabled = canNavigate;
+            _searchColumnCombo.Enabled = canNavigate;
+            _clearSearchButton.Enabled = canNavigate;
             _pageSizeCombo.Enabled = canNavigate;
         }
 
@@ -1181,6 +1262,54 @@ namespace MiniSQLite.Forms
                 return;
             }
 
+            await LoadPageAsync(0);
+        }
+
+        private async void SearchButton_Click(object sender, EventArgs e)
+        {
+            await ApplySearchAsync();
+        }
+
+        private async void SearchBox_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.KeyCode == Keys.Enter)
+            {
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                await ApplySearchAsync();
+            }
+        }
+
+        private async void ClearSearchButton_Click(object sender, EventArgs e)
+        {
+            if (_selectedObject == null || !_databaseService.IsOpen || _isBusy)
+            {
+                return;
+            }
+
+            ResetSearch();
+            await LoadPageAsync(0);
+        }
+
+        private async Task ApplySearchAsync()
+        {
+            if (_selectedObject == null || !_databaseService.IsOpen || _isBusy)
+            {
+                return;
+            }
+
+            var choice = _searchColumnCombo.SelectedItem as SearchColumnChoice;
+            string columnName = choice == null ? null : choice.Name;
+            var criteria = new SearchCriteria(columnName, _searchBox.Text);
+
+            if (!criteria.HasKeyword)
+            {
+                ResetSearch();
+                await LoadPageAsync(0);
+                return;
+            }
+
+            _searchCriteria = criteria;
             await LoadPageAsync(0);
         }
 
@@ -1280,6 +1409,21 @@ namespace MiniSQLite.Forms
             catch (ExternalException)
             {
                 _statusLabel.Text = "Could not access the clipboard.";
+            }
+        }
+
+        private sealed class SearchColumnChoice
+        {
+            public SearchColumnChoice(string name)
+            {
+                Name = name;
+            }
+
+            public string Name { get; private set; }
+
+            public override string ToString()
+            {
+                return string.IsNullOrEmpty(Name) ? AllColumnsSearchText : Name;
             }
         }
 
