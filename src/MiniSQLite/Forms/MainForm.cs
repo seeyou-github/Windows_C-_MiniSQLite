@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using MiniSQLite.Helpers;
+using MiniSQLite.Models;
 using MiniSQLite.Services;
 
 namespace MiniSQLite.Forms
@@ -16,7 +18,15 @@ namespace MiniSQLite.Forms
             ColorDepth = ColorDepth.Depth32Bit
         };
 
+        private readonly ImageList _treeImages = new ImageList
+        {
+            ImageSize = new Size(16, 16),
+            ColorDepth = ColorDepth.Depth32Bit
+        };
+
         private readonly DatabaseService _databaseService = new DatabaseService();
+        private readonly SchemaService _schemaService;
+        private DatabaseObject _selectedObject;
         private bool _isBusy;
 
         private ToolStrip _toolStrip;
@@ -43,6 +53,7 @@ namespace MiniSQLite.Forms
 
         public MainForm()
         {
+            _schemaService = new SchemaService(_databaseService);
             InitializeComponent();
         }
 
@@ -70,6 +81,7 @@ namespace MiniSQLite.Forms
             {
                 _databaseService.Dispose();
                 _toolbarImages.Dispose();
+                _treeImages.Dispose();
             }
 
             base.Dispose(disposing);
@@ -129,10 +141,10 @@ namespace MiniSQLite.Forms
                 Font = Font
             };
 
-            _toolbarImages.Images.Add("open", ToolbarIcons.CreateOpenIcon());
-            _toolbarImages.Images.Add("refresh", ToolbarIcons.CreateRefreshIcon());
-            _toolbarImages.Images.Add("close", ToolbarIcons.CreateCloseIcon());
-            _toolbarImages.Images.Add("about", ToolbarIcons.CreateAboutIcon());
+            _toolbarImages.Images.Add("open", IconFactory.CreateOpenIcon());
+            _toolbarImages.Images.Add("refresh", IconFactory.CreateRefreshIcon());
+            _toolbarImages.Images.Add("close", IconFactory.CreateCloseIcon());
+            _toolbarImages.Images.Add("about", IconFactory.CreateAboutIcon());
             toolStrip.ImageList = _toolbarImages;
 
             _openButton = CreateToolStripButton("Open", "Open a SQLite database", "open", OpenButton_Click);
@@ -202,6 +214,11 @@ namespace MiniSQLite.Forms
                 TextAlign = ContentAlignment.MiddleLeft
             };
 
+            _treeImages.Images.Add("database", IconFactory.CreateDatabaseIcon());
+            _treeImages.Images.Add("folder", IconFactory.CreateFolderIcon());
+            _treeImages.Images.Add("table", IconFactory.CreateTableIcon());
+            _treeImages.Images.Add("view", IconFactory.CreateViewIcon());
+
             _databaseTree = new TreeView
             {
                 Dock = DockStyle.Fill,
@@ -210,17 +227,15 @@ namespace MiniSQLite.Forms
                 FullRowSelect = true,
                 ShowLines = false,
                 ShowPlusMinus = true,
+                ShowNodeToolTips = true,
+                ImageList = _treeImages,
                 BackColor = SystemColors.Window
             };
-
-            var root = new TreeNode("No database opened") { Name = "database" };
-            root.Nodes.Add(new TreeNode("Tables") { Name = "tables" });
-            root.Nodes.Add(new TreeNode("Views") { Name = "views" });
-            _databaseTree.Nodes.Add(root);
-            root.Expand();
+            _databaseTree.AfterSelect += DatabaseTree_AfterSelect;
 
             panel.Controls.Add(_databaseTree);
             panel.Controls.Add(header);
+            SetTreeRoot("No database opened");
             return panel;
         }
 
@@ -520,11 +535,15 @@ namespace MiniSQLite.Forms
                 }
 
                 string fileName = dialog.FileName;
-                await RunDatabaseOperationAsync(
+                bool opened = await RunDatabaseOperationAsync(
                     () => _databaseService.Open(fileName),
                     "Opening database...",
-                    "Database opened.",
                     "Open database failed");
+
+                if (opened)
+                {
+                    await RefreshObjectListAsync("Database opened.");
+                }
             }
         }
 
@@ -535,11 +554,15 @@ namespace MiniSQLite.Forms
                 return;
             }
 
-            await RunDatabaseOperationAsync(
+            bool reloaded = await RunDatabaseOperationAsync(
                 () => _databaseService.Reload(),
-                "Reloading database...",
-                "Database reloaded.",
-                "Reload database failed");
+                "Refreshing database...",
+                "Refresh database failed");
+
+            if (reloaded)
+            {
+                await RefreshObjectListAsync("Database refreshed.");
+            }
         }
 
         private async void CloseButton_Click(object sender, EventArgs e)
@@ -549,14 +572,18 @@ namespace MiniSQLite.Forms
                 return;
             }
 
-            await RunDatabaseOperationAsync(
+            bool closed = await RunDatabaseOperationAsync(
                 () => _databaseService.Close(),
                 "Closing database...",
-                "Database closed.",
                 "Close database failed");
+
+            if (closed)
+            {
+                _statusLabel.Text = "Database closed.";
+            }
         }
 
-        private async Task RunDatabaseOperationAsync(Action operation, string busyText, string successText, string errorTitle)
+        private async Task<bool> RunDatabaseOperationAsync(Action operation, string busyText, string errorTitle)
         {
             SetBusy(true, busyText);
 
@@ -576,15 +603,51 @@ namespace MiniSQLite.Forms
 
             UpdateDatabaseState();
 
-            if (error == null)
-            {
-                _statusLabel.Text = successText;
-            }
-            else
+            if (error != null)
             {
                 _statusLabel.Text = "Ready";
                 ShowDatabaseError(errorTitle, error);
+                return false;
             }
+
+            return true;
+        }
+
+        private async Task RefreshObjectListAsync(string successText)
+        {
+            if (!_databaseService.IsOpen)
+            {
+                return;
+            }
+
+            DatabaseObject previousSelection = _selectedObject;
+            SetTreeRoot(Path.GetFileName(_databaseService.DatabasePath));
+            SetBusy(true, "Loading database objects...");
+
+            IList<DatabaseObject> objects = null;
+            Exception error = null;
+            try
+            {
+                objects = await Task.Run(() => _schemaService.GetDatabaseObjects());
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+            finally
+            {
+                SetBusy(false, null);
+            }
+
+            if (error != null)
+            {
+                UpdateDatabaseState();
+                ShowDatabaseError("Refresh database objects failed", error);
+                return;
+            }
+
+            PopulateTree(objects, previousSelection);
+            _statusLabel.Text = successText;
         }
 
         private void SetBusy(bool busy, string statusText)
@@ -594,6 +657,7 @@ namespace MiniSQLite.Forms
             _openButton.Enabled = !busy;
             _refreshButton.Enabled = !busy && _databaseService.IsOpen;
             _closeButton.Enabled = !busy && _databaseService.IsOpen;
+            _databaseTree.Enabled = !busy;
 
             if (statusText != null)
             {
@@ -615,14 +679,67 @@ namespace MiniSQLite.Forms
                 Text = "MiniSQLite - " + fileName;
                 _databasePathLabel.Text = path;
                 _databasePathLabel.ToolTipText = path;
-                SetTreeRoot(fileName);
             }
             else
             {
                 Text = "MiniSQLite";
                 _databasePathLabel.Text = "No database opened";
                 _databasePathLabel.ToolTipText = string.Empty;
+                _selectedObject = null;
                 SetTreeRoot("No database opened");
+                ClearObjectContent();
+            }
+        }
+
+        private void PopulateTree(IList<DatabaseObject> objects, DatabaseObject previousSelection)
+        {
+            _databaseTree.BeginUpdate();
+            try
+            {
+                _databaseTree.Nodes.Clear();
+
+                TreeNode root = CreateRootNode(Path.GetFileName(_databaseService.DatabasePath));
+                TreeNode tablesNode = CreateGroupNode("Tables", "tables");
+                TreeNode viewsNode = CreateGroupNode("Views", "views");
+
+                foreach (DatabaseObject databaseObject in objects)
+                {
+                    TreeNode objectNode = CreateObjectNode(databaseObject);
+                    if (databaseObject.ObjectType == DatabaseObjectType.Table)
+                    {
+                        tablesNode.Nodes.Add(objectNode);
+                    }
+                    else
+                    {
+                        viewsNode.Nodes.Add(objectNode);
+                    }
+                }
+
+                root.Nodes.Add(tablesNode);
+                root.Nodes.Add(viewsNode);
+                _databaseTree.Nodes.Add(root);
+
+                root.Expand();
+                tablesNode.Expand();
+                viewsNode.Expand();
+
+                TreeNode selectedNode =
+                    FindObjectNode(tablesNode, previousSelection) ??
+                    FindObjectNode(viewsNode, previousSelection);
+
+                if (selectedNode != null)
+                {
+                    _databaseTree.SelectedNode = selectedNode;
+                }
+                else
+                {
+                    _selectedObject = null;
+                    ClearObjectContent();
+                }
+            }
+            finally
+            {
+                _databaseTree.EndUpdate();
             }
         }
 
@@ -632,9 +749,10 @@ namespace MiniSQLite.Forms
             try
             {
                 _databaseTree.Nodes.Clear();
-                var root = new TreeNode(rootText) { Name = "database" };
-                root.Nodes.Add(new TreeNode("Tables") { Name = "tables" });
-                root.Nodes.Add(new TreeNode("Views") { Name = "views" });
+
+                TreeNode root = CreateRootNode(rootText);
+                root.Nodes.Add(CreateGroupNode("Tables", "tables"));
+                root.Nodes.Add(CreateGroupNode("Views", "views"));
                 _databaseTree.Nodes.Add(root);
                 root.Expand();
             }
@@ -642,6 +760,92 @@ namespace MiniSQLite.Forms
             {
                 _databaseTree.EndUpdate();
             }
+        }
+
+        private static TreeNode CreateRootNode(string text)
+        {
+            return new TreeNode(text)
+            {
+                Name = "database",
+                ImageKey = "database",
+                SelectedImageKey = "database"
+            };
+        }
+
+        private static TreeNode CreateGroupNode(string text, string name)
+        {
+            return new TreeNode(text)
+            {
+                Name = name,
+                ImageKey = "folder",
+                SelectedImageKey = "folder"
+            };
+        }
+
+        private static TreeNode CreateObjectNode(DatabaseObject databaseObject)
+        {
+            string imageKey = databaseObject.ObjectType == DatabaseObjectType.View ? "view" : "table";
+            return new TreeNode(databaseObject.Name)
+            {
+                Name = databaseObject.Name,
+                Tag = databaseObject,
+                ToolTipText = databaseObject.TypeDisplayName + ": " + databaseObject.Name,
+                ImageKey = imageKey,
+                SelectedImageKey = imageKey
+            };
+        }
+
+        private static TreeNode FindObjectNode(TreeNode groupNode, DatabaseObject target)
+        {
+            if (target == null)
+            {
+                return null;
+            }
+
+            foreach (TreeNode node in groupNode.Nodes)
+            {
+                var databaseObject = node.Tag as DatabaseObject;
+                if (databaseObject != null &&
+                    databaseObject.ObjectType == target.ObjectType &&
+                    string.Equals(databaseObject.Name, target.Name, StringComparison.Ordinal))
+                {
+                    return node;
+                }
+            }
+
+            return null;
+        }
+
+        private void DatabaseTree_AfterSelect(object sender, TreeViewEventArgs e)
+        {
+            var databaseObject = e.Node.Tag as DatabaseObject;
+            _selectedObject = databaseObject;
+            ClearObjectContent();
+
+            if (databaseObject == null)
+            {
+                if (e.Node.Name == "tables")
+                {
+                    _statusLabel.Text = "Select a table to browse.";
+                }
+                else if (e.Node.Name == "views")
+                {
+                    _statusLabel.Text = "Select a view to browse.";
+                }
+
+                return;
+            }
+
+            _statusLabel.Text =
+                "Selected " + databaseObject.TypeDisplayName.ToLowerInvariant() + ": " + databaseObject.Name;
+        }
+
+        private void ClearObjectContent()
+        {
+            _dataGrid.Rows.Clear();
+            _dataGrid.Columns.Clear();
+            _structureGrid.Rows.Clear();
+            _recordCountLabel.Text = "0 records";
         }
 
         private void ShowDatabaseError(string title, Exception exception)

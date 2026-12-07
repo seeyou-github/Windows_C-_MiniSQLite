@@ -14,8 +14,8 @@
 
 - `Forms`：窗口、布局、用户交互
 - `Controls`：可复用 UI 控件（后续阶段）
-- `Models`：数据模型（后续阶段）
-- `Services`：数据库连接、结构读取、数据查询（后续阶段）
+- `Models`：数据模型，如 `DatabaseObject`
+- `Services`：数据库连接、结构读取、数据查询
 - `Helpers`：通用辅助功能
 - `Tests`：MSTest 自动化测试
 
@@ -23,17 +23,17 @@
 
 ## 当前实现
 
-Phase 2 已实现：
+Phase 3 已实现：
 
-- `Services/DatabaseService.cs`：只读连接、`PRAGMA query_only`、数据库验证、关闭和重新加载
-- `Helpers/FileHelper.cs`：数据库文件过滤器与路径规范化
-- `Helpers/DatabaseErrorHelper.cs`：将底层异常转换为用户可理解的错误信息
-- `Forms/MainForm.cs`：Open/Refresh/Close、后台打开、当前数据库路径显示
-- `tests/MiniSQLite.Tests/DatabaseServiceTests.cs`：连接、关闭、重新加载、缺失文件、非 SQLite 文件和只读写入拦截测试
+- `Models/DatabaseObject.cs`：表/视图对象模型
+- `Services/SchemaService.cs`：从 `sqlite_master` 读取表和视图，过滤 `sqlite_` 系统对象
+- `Helpers/IconFactory.cs`：工具栏图标，以及数据库、文件夹、表、视图的树节点图标
+- `Forms/MainForm.cs`：填充对象树、对象选择、刷新对象列表、保留刷新前选择
+- `tests/MiniSQLite.Tests/SchemaServiceTests.cs`：表/视图读取、系统对象过滤、排序、特殊字符名称、空数据库和刷新测试
 
-Phase 1 的 `Program.cs`、主窗口布局、`AboutForm` 和工具栏图标继续保留。
+Phase 2 的 `Services/DatabaseService.cs`、错误处理和只读安全测试继续保留。
 
-对象浏览属于 Phase 3，数据浏览属于 Phase 4。
+数据浏览属于 Phase 4，结构浏览属于 Phase 5。
 
 ## 构建与测试
 

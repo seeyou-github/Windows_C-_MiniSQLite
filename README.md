@@ -11,26 +11,29 @@ MiniSQLite 是一个轻量级、绿色免安装的 Windows SQLite 数据库只�
 
 ## 当前阶段
 
-Phase 2：数据库打开。
+Phase 3：对象浏览。
 
 已完成：
 
 - Phase 1 的项目基础、基础窗口和 CI 流水线
-- 文件选择对话框，支持 `.db`、`.sqlite`、`.sqlite3`、`.db3` 及任意扩展名
-- SQLite 只读连接与 `PRAGMA query_only = ON`
-- 打开、关闭和重新加载数据库
-- 打开新数据库时安全释放旧连接
-- 常见打开错误提示
-- 状态栏显示当前数据库完整路径
+- Phase 2 的只读数据库打开、关闭、重新加载和异常处理
+- 从 `sqlite_master` 读取表和视图列表
+- 左侧对象树按 Tables / Views 分组显示
+- 表和视图使用不同图标
+- 点击表或视图后显示当前选中对象
+- 打开数据库后自动加载对象列表
+- 刷新时重新读取数据库对象并尽量保留当前选择
+- 自动隐藏 `sqlite_` 开头的系统内部对象
 
-对象浏览、数据浏览、结构浏览和搜索功能将在后续阶段实现。当前版本不会修改任何数据库文件。
+数据浏览、结构浏览和搜索功能将在后续阶段实现。当前版本不会修改任何数据库文件。
 
 ## 使用
 
 1. 启动 `MiniSQLite.exe`。
 2. 点击 `Open`，选择 SQLite 数据库文件。
-3. 打开成功后，状态栏显示数据库路径，`Refresh` 和 `Close` 可用。
-4. 点击 `Close` 关闭当前数据库，或点击 `Refresh` 重新打开当前数据库。
+3. 打开成功后，左侧显示 Tables 和 Views，状态栏显示数据库路径。
+4. 展开 Tables 或 Views，点击表或视图，状态栏显示当前选中的对象。
+5. 点击 `Refresh` 重新读取数据库对象，点击 `Close` 关闭当前数据库。
 
 ## 目录结构
 
@@ -40,11 +43,16 @@ src/
   MiniSQLite/
     Forms/
     Helpers/
+    Models/
+    Services/
     Program.cs
     MiniSQLite.csproj
 tests/
   MiniSQLite.Tests/
+    DatabaseServiceTests.cs
     ProjectSmokeTests.cs
+    SchemaServiceTests.cs
+    TestDatabaseFactory.cs
     MiniSQLite.Tests.csproj
 .github/
   workflows/
