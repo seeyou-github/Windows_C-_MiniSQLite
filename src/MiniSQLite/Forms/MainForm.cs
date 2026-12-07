@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using MiniSQLite.Helpers;
@@ -26,7 +28,10 @@ namespace MiniSQLite.Forms
 
         private readonly DatabaseService _databaseService = new DatabaseService();
         private readonly SchemaService _schemaService;
+        private readonly DataQueryService _dataQueryService;
         private DatabaseObject _selectedObject;
+        private long _currentPage;
+        private long _totalRows;
         private bool _isBusy;
 
         private ToolStrip _toolStrip;
@@ -50,10 +55,12 @@ namespace MiniSQLite.Forms
         private Label _recordCountLabel;
         private ToolStripStatusLabel _statusLabel;
         private ToolStripStatusLabel _databasePathLabel;
+        private ContextMenuStrip _dataGridMenu;
 
         public MainForm()
         {
             _schemaService = new SchemaService(_databaseService);
+            _dataQueryService = new DataQueryService(_databaseService);
             InitializeComponent();
         }
 
@@ -82,6 +89,11 @@ namespace MiniSQLite.Forms
                 _databaseService.Dispose();
                 _toolbarImages.Dispose();
                 _treeImages.Dispose();
+
+                if (_dataGridMenu != null)
+                {
+                    _dataGridMenu.Dispose();
+                }
             }
 
             base.Dispose(disposing);
@@ -362,6 +374,14 @@ namespace MiniSQLite.Forms
             };
             _dataGrid.DefaultCellStyle.SelectionBackColor = SystemColors.Highlight;
             _dataGrid.DefaultCellStyle.SelectionForeColor = SystemColors.HighlightText;
+            _dataGrid.RowPostPaint += DataGrid_RowPostPaint;
+            _dataGrid.KeyDown += DataGrid_KeyDown;
+
+            _dataGridMenu = new ContextMenuStrip();
+            _dataGridMenu.Items.Add("Copy Cell", null, CopyCell_Click);
+            _dataGridMenu.Items.Add("Copy Row", null, CopyRow_Click);
+            _dataGrid.ContextMenuStrip = _dataGridMenu;
+
             return _dataGrid;
         }
 
@@ -421,6 +441,12 @@ namespace MiniSQLite.Forms
             };
             _pageSizeCombo.Items.AddRange(new object[] { 100, 200, 500, 1000 });
             _pageSizeCombo.SelectedItem = 200;
+
+            _firstPageButton.Click += FirstPageButton_Click;
+            _previousPageButton.Click += PreviousPageButton_Click;
+            _nextPageButton.Click += NextPageButton_Click;
+            _lastPageButton.Click += LastPageButton_Click;
+            _pageSizeCombo.SelectedIndexChanged += PageSizeCombo_SelectedIndexChanged;
 
             _recordCountLabel = new Label
             {
@@ -542,6 +568,7 @@ namespace MiniSQLite.Forms
 
                 if (opened)
                 {
+                    _selectedObject = null;
                     await RefreshObjectListAsync("Database opened.");
                 }
             }
@@ -663,6 +690,8 @@ namespace MiniSQLite.Forms
             {
                 _statusLabel.Text = statusText;
             }
+
+            UpdatePaginationState();
         }
 
         private void UpdateDatabaseState()
@@ -816,7 +845,7 @@ namespace MiniSQLite.Forms
             return null;
         }
 
-        private void DatabaseTree_AfterSelect(object sender, TreeViewEventArgs e)
+        private async void DatabaseTree_AfterSelect(object sender, TreeViewEventArgs e)
         {
             if (e.Node == null)
             {
@@ -845,14 +874,277 @@ namespace MiniSQLite.Forms
 
             _statusLabel.Text =
                 "Selected " + databaseObject.TypeDisplayName.ToLowerInvariant() + ": " + databaseObject.Name;
+            await LoadPageAsync(0);
         }
 
         private void ClearObjectContent()
         {
-            _dataGrid.Rows.Clear();
+            _dataGrid.DataSource = null;
             _dataGrid.Columns.Clear();
             _structureGrid.Rows.Clear();
-            _recordCountLabel.Text = "0 records";
+            _currentPage = 0;
+            _totalRows = 0;
+            UpdatePaginationState();
+        }
+
+        private async Task LoadPageAsync(long pageIndex)
+        {
+            DatabaseObject databaseObject = _selectedObject;
+            if (databaseObject == null || !_databaseService.IsOpen || _isBusy)
+            {
+                return;
+            }
+
+            if (pageIndex < 0)
+            {
+                pageIndex = 0;
+            }
+
+            int pageSize = GetPageSize();
+            long offset = pageIndex * pageSize;
+
+            SetBusy(true, "Loading data...");
+
+            PageResult page = null;
+            Exception error = null;
+            try
+            {
+                page = await Task.Run(() => _dataQueryService.GetPage(databaseObject, offset, pageSize));
+            }
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+            finally
+            {
+                SetBusy(false, null);
+            }
+
+            if (_selectedObject != databaseObject)
+            {
+                return;
+            }
+
+            if (error != null)
+            {
+                ClearObjectContent();
+                _statusLabel.Text = "Ready";
+                ShowDatabaseError("Load data failed", error);
+                return;
+            }
+
+            _currentPage = pageIndex;
+            _totalRows = page.TotalRows;
+            BindPage(page);
+            UpdatePaginationState();
+
+            _statusLabel.Text = page.Data.Rows.Count == 0
+                ? "No rows on this page."
+                : "Loaded " + page.Data.Rows.Count.ToString(CultureInfo.CurrentCulture) + " rows.";
+        }
+
+        private void BindPage(PageResult page)
+        {
+            _dataGrid.DataSource = null;
+            _dataGrid.Columns.Clear();
+            _dataGrid.AutoGenerateColumns = true;
+            _dataGrid.DataSource = page.Data;
+
+            foreach (DataGridViewColumn column in _dataGrid.Columns)
+            {
+                column.SortMode = DataGridViewColumnSortMode.Automatic;
+                column.ReadOnly = true;
+                column.DefaultCellStyle.NullValue = "(NULL)";
+            }
+
+            long lastRowNumber = page.TotalRows > 0 ? page.TotalRows : 1;
+            int rowHeaderWidth = TextRenderer.MeasureText(
+                lastRowNumber.ToString("N0", CultureInfo.CurrentCulture),
+                _dataGrid.Font).Width + 16;
+            _dataGrid.RowHeadersWidth = Math.Max(52, Math.Min(140, rowHeaderWidth));
+            _dataGrid.ClearSelection();
+        }
+
+        private int GetPageSize()
+        {
+            if (_pageSizeCombo != null && _pageSizeCombo.SelectedItem is int)
+            {
+                int pageSize = (int)_pageSizeCombo.SelectedItem;
+                if (pageSize > 0)
+                {
+                    return pageSize;
+                }
+            }
+
+            return 200;
+        }
+
+        private long GetPageCount()
+        {
+            if (_totalRows <= 0)
+            {
+                return 1;
+            }
+
+            int pageSize = GetPageSize();
+            return ((_totalRows - 1) / pageSize) + 1;
+        }
+
+        private void UpdatePaginationState()
+        {
+            bool hasSelection = _selectedObject != null && _databaseService.IsOpen;
+            bool canNavigate = hasSelection && !_isBusy;
+            long pageCount = GetPageCount();
+
+            _firstPageButton.Enabled = canNavigate && _currentPage > 0;
+            _previousPageButton.Enabled = canNavigate && _currentPage > 0;
+            _nextPageButton.Enabled = canNavigate && _currentPage + 1 < pageCount;
+            _lastPageButton.Enabled = canNavigate && _currentPage + 1 < pageCount;
+
+            _pageLabel.Text = hasSelection
+                ? "Page " + (_currentPage + 1).ToString(CultureInfo.CurrentCulture) +
+                  " / " + pageCount.ToString(CultureInfo.CurrentCulture)
+                : "Page 1 / 1";
+
+            _recordCountLabel.Text = hasSelection
+                ? _totalRows.ToString("N0", CultureInfo.CurrentCulture) + " records"
+                : "0 records";
+
+            _pageSizeCombo.Enabled = canNavigate;
+        }
+
+        private async void FirstPageButton_Click(object sender, EventArgs e)
+        {
+            if (_currentPage > 0)
+            {
+                await LoadPageAsync(0);
+            }
+        }
+
+        private async void PreviousPageButton_Click(object sender, EventArgs e)
+        {
+            if (_currentPage > 0)
+            {
+                await LoadPageAsync(_currentPage - 1);
+            }
+        }
+
+        private async void NextPageButton_Click(object sender, EventArgs e)
+        {
+            if (_currentPage + 1 < GetPageCount())
+            {
+                await LoadPageAsync(_currentPage + 1);
+            }
+        }
+
+        private async void LastPageButton_Click(object sender, EventArgs e)
+        {
+            long lastPage = GetPageCount() - 1;
+            if (lastPage > _currentPage)
+            {
+                await LoadPageAsync(lastPage);
+            }
+        }
+
+        private async void PageSizeCombo_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (_selectedObject == null || _isBusy)
+            {
+                return;
+            }
+
+            await LoadPageAsync(0);
+        }
+
+        private void DataGrid_RowPostPaint(object sender, DataGridViewRowPostPaintEventArgs e)
+        {
+            if (e.RowIndex < 0)
+            {
+                return;
+            }
+
+            long rowNumber = _currentPage * GetPageSize() + e.RowIndex + 1;
+            string text = rowNumber.ToString("N0", CultureInfo.CurrentCulture);
+            var bounds = new Rectangle(
+                e.RowBounds.Left + 2,
+                e.RowBounds.Top,
+                Math.Max(0, _dataGrid.RowHeadersWidth - 6),
+                e.RowBounds.Height);
+
+            TextRenderer.DrawText(
+                e.Graphics,
+                text,
+                _dataGrid.Font,
+                bounds,
+                SystemColors.ControlText,
+                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+
+        private void DataGrid_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Control && e.Shift && e.KeyCode == Keys.C)
+            {
+                CopyCurrentRow();
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+            }
+        }
+
+        private void CopyCell_Click(object sender, EventArgs e)
+        {
+            DataGridViewCell cell = _dataGrid.CurrentCell;
+            if (cell == null)
+            {
+                return;
+            }
+
+            CopyTextToClipboard(GetCellText(cell));
+        }
+
+        private void CopyRow_Click(object sender, EventArgs e)
+        {
+            CopyCurrentRow();
+        }
+
+        private void CopyCurrentRow()
+        {
+            DataGridViewRow row = _dataGrid.CurrentRow;
+            if (row == null)
+            {
+                return;
+            }
+
+            var values = new List<string>();
+            foreach (DataGridViewCell cell in row.Cells)
+            {
+                values.Add(GetCellText(cell));
+            }
+
+            CopyTextToClipboard(string.Join("\t", values));
+        }
+
+        private static string GetCellText(DataGridViewCell cell)
+        {
+            object value = cell.FormattedValue;
+            return value == null ? string.Empty : Convert.ToString(value, CultureInfo.CurrentCulture);
+        }
+
+        private void CopyTextToClipboard(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+            {
+                return;
+            }
+
+            try
+            {
+                Clipboard.SetText(text);
+                _statusLabel.Text = "Copied to clipboard.";
+            }
+            catch (ExternalException)
+            {
+                _statusLabel.Text = "Could not access the clipboard.";
+            }
         }
 
         private void ShowDatabaseError(string title, Exception exception)

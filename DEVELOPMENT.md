@@ -23,17 +23,18 @@
 
 ## 当前实现
 
-Phase 3 已实现：
+Phase 4 已实现：
 
-- `Models/DatabaseObject.cs`：表/视图对象模型
-- `Services/SchemaService.cs`：从 `sqlite_master` 读取表和视图，过滤 `sqlite_` 系统对象
-- `Helpers/IconFactory.cs`：工具栏图标，以及数据库、文件夹、表、视图的树节点图标
-- `Forms/MainForm.cs`：填充对象树、对象选择、刷新对象列表、保留刷新前选择
-- `tests/MiniSQLite.Tests/SchemaServiceTests.cs`：表/视图读取、系统对象过滤、排序、特殊字符名称、空数据库和刷新测试
+- `Models/PageResult.cs`：分页查询结果模型
+- `Services/DataQueryService.cs`：分页查询、总数统计、rowid / 主键稳定排序、NULL 与 BLOB 格式化
+- `Helpers/IdentifierHelper.cs`：SQLite 标识符验证与双引号转义
+- `Forms/MainForm.cs`：DataGridView 数据绑定、分页按钮、每页记录数、行号、复制和加载状态
+- `tests/MiniSQLite.Tests/DataQueryServiceTests.cs`：分页、NULL、BLOB、空表、无主键表、WITHOUT ROWID、视图、特殊名称和大表测试
+- `tests/MiniSQLite.Tests/IdentifierHelperTests.cs`：标识符引用与特殊字符测试
 
-Phase 2 的 `Services/DatabaseService.cs`、错误处理和只读安全测试继续保留。
+Phase 3 的对象树、`Services/SchemaService.cs` 和只读安全设计继续保留。
 
-数据浏览属于 Phase 4，结构浏览属于 Phase 5。
+结构浏览属于 Phase 5，搜索属于 Phase 6。
 
 ## 构建与测试
 
