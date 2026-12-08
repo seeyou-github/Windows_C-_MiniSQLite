@@ -94,6 +94,9 @@ namespace MiniSQLite.Tests
                                 combo.Height,
                                 sibling.Height,
                                 sibling.Text + " height should match " + combo.Text);
+                            Assert.IsTrue(
+                                sibling.Width > 0,
+                                sibling.Text + " width should be positive");
                         }
                     }
                 }

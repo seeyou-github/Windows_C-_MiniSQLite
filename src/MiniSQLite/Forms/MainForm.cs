@@ -618,12 +618,38 @@ namespace MiniSQLite.Forms
 
         private static void SetUniformHeight(Control control, int height)
         {
-            int minWidth = control.MinimumSize.Width;
-            int maxWidth = control.MaximumSize.Width == 0
-                ? int.MaxValue
-                : control.MaximumSize.Width;
-            control.MinimumSize = new Size(minWidth, height);
-            control.MaximumSize = new Size(maxWidth, height);
+            var label = control as Label;
+            if (label != null)
+            {
+                label.AutoSize = false;
+                label.Height = height;
+                if (label.Dock != DockStyle.Fill)
+                {
+                    label.Width = Math.Max(
+                        label.MinimumSize.Width,
+                        TextRenderer.MeasureText(label.Text, label.Font).Width + 6);
+                }
+
+                return;
+            }
+
+            var button = control as Button;
+            if (button != null)
+            {
+                button.AutoSize = false;
+                button.Height = height;
+                button.Width = Math.Max(
+                    button.Width,
+                    TextRenderer.MeasureText(button.Text, button.Font).Width + 24);
+                return;
+            }
+
+            var textBox = control as TextBox;
+            if (textBox != null)
+            {
+                textBox.AutoSize = false;
+            }
+
             control.Height = height;
         }
 
