@@ -146,7 +146,7 @@ namespace MiniSQLite.Forms
             StartPosition = FormStartPosition.CenterScreen;
             MinimumSize = new Size(900, 560);
 
-            Size configuredSize = AppSettings.GetWindowSize(new Size(1180, 720));
+            Size configuredSize = AppSettings.GetWindowSize(new Size(1380, 750));
             int width = Math.Max(MinimumSize.Width, configuredSize.Width);
             int height = Math.Max(MinimumSize.Height, configuredSize.Height);
             Rectangle workingArea = Screen.PrimaryScreen == null

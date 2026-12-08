@@ -18,7 +18,7 @@ namespace MiniSQLite.Tests
         {
             Assert.IsTrue(Theme.WindowBack.GetBrightness() < 0.2F);
             Assert.IsTrue(Theme.Surface.GetBrightness() < 0.3F);
-            Assert.IsTrue(Theme.Text.GetBrightness() < 0.8F);
+            Assert.IsTrue(Theme.Text.GetBrightness() < 0.9F);
             Assert.IsTrue(Theme.Text.GetBrightness() > Theme.TextMuted.GetBrightness());
         }
 

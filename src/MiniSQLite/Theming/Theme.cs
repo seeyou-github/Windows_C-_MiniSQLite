@@ -8,7 +8,7 @@ namespace MiniSQLite.Theming
     public static class Theme
     {
         private static readonly Color DefaultWindowBack = Color.FromArgb(30, 30, 30);
-        private static readonly Color DefaultText = Color.FromArgb(168, 168, 168);
+        private static readonly Color DefaultText = Color.FromArgb(221, 221, 221);
 
         public static readonly Color WindowBack =
             AppSettings.GetColor("BackgroundColor", DefaultWindowBack);
