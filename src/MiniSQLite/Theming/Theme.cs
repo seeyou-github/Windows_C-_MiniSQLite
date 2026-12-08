@@ -50,6 +50,17 @@ namespace MiniSQLite.Theming
             ? Blend(WindowBack, Color.White, 0.04)
             : Color.FromArgb(40, 40, 42);
 
+        /// <summary>
+        /// 进程级共享 UI 字体。避免每个窗体/控件各自 new Font 造成 GDI 句柄堆积，
+        /// 由静态字段持有，进程退出时随 AppDomain 一起回收。
+        /// </summary>
+        public static readonly Font UiFont = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+
+        /// <summary>
+        /// 进程级共享表头/标题字体。
+        /// </summary>
+        public static readonly Font HeaderFont = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold, GraphicsUnit.Point);
+
         private static Color Blend(Color from, Color to, double weight)
         {
             return Color.FromArgb(

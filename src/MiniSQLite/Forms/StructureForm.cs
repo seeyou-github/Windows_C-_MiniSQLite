@@ -31,7 +31,7 @@ namespace MiniSQLite.Forms
             KeyPreview = true;
             BackColor = Theme.WindowBack;
             ForeColor = Theme.Text;
-            Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+            Font = Theme.UiFont;
 
             var layout = new TableLayoutPanel
             {

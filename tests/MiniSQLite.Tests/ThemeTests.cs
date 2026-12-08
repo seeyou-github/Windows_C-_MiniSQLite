@@ -115,7 +115,7 @@ namespace MiniSQLite.Tests
         [STATestMethod]
         public void CellContentForm_ShowsFullContentWithScrolling()
         {
-            string content = new string('x', 5000);
+            string content = new string('x', 40000);
 
             using (var form = new CellContentForm("data", 7, content, false))
             {
@@ -127,6 +127,7 @@ namespace MiniSQLite.Tests
                 Assert.IsTrue(box.Multiline);
                 Assert.IsTrue(box.ReadOnly);
                 Assert.AreEqual(ScrollBars.Both, box.ScrollBars);
+                Assert.AreEqual(int.MaxValue, box.MaxLength);
             }
 
             using (var form = new CellContentForm("note", 1, string.Empty, true))

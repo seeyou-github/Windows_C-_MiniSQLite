@@ -89,33 +89,36 @@ namespace MiniSQLite.Services
                     service.Open(databasePath);
 
                     long rowCount;
-                    using (SQLiteCommand command = service.Connection.CreateCommand())
-                    {
-                        command.CommandText = "SELECT count(*) FROM sample;";
-                        rowCount = Convert.ToInt64(
-                            command.ExecuteScalar(),
-                            CultureInfo.InvariantCulture);
-                    }
-
-                    if (rowCount != 2)
-                    {
-                        throw new InvalidOperationException(
-                            "Unexpected row count in the temporary database: " +
-                            rowCount.ToString(CultureInfo.InvariantCulture));
-                    }
-
                     bool writeRejected = false;
-                    try
+                    using (var lease = service.AcquireConnection())
                     {
-                        using (SQLiteCommand command = service.Connection.CreateCommand())
+                        using (SQLiteCommand command = lease.Connection.CreateCommand())
                         {
-                            command.CommandText = "INSERT INTO sample (name) VALUES ('blocked');";
-                            command.ExecuteNonQuery();
+                            command.CommandText = "SELECT count(*) FROM sample;";
+                            rowCount = Convert.ToInt64(
+                                command.ExecuteScalar(),
+                                CultureInfo.InvariantCulture);
                         }
-                    }
-                    catch (SQLiteException exception)
-                    {
-                        writeRejected = exception.ResultCode == SQLiteErrorCode.ReadOnly;
+
+                        if (rowCount != 2)
+                        {
+                            throw new InvalidOperationException(
+                                "Unexpected row count in the temporary database: " +
+                                rowCount.ToString(CultureInfo.InvariantCulture));
+                        }
+
+                        try
+                        {
+                            using (SQLiteCommand command = lease.Connection.CreateCommand())
+                            {
+                                command.CommandText = "INSERT INTO sample (name) VALUES ('blocked');";
+                                command.ExecuteNonQuery();
+                            }
+                        }
+                        catch (SQLiteException exception)
+                        {
+                            writeRejected = exception.ResultCode == SQLiteErrorCode.ReadOnly;
+                        }
                     }
 
                     if (!writeRejected)

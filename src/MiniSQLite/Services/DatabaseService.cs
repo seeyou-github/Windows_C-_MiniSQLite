@@ -2,6 +2,7 @@ using System;
 using System.Data;
 using System.Data.SQLite;
 using System.IO;
+using System.Threading;
 using MiniSQLite.Helpers;
 
 namespace MiniSQLite.Services
@@ -10,6 +11,7 @@ namespace MiniSQLite.Services
     {
         private readonly object _syncRoot = new object();
         private SQLiteConnection _connection;
+        private string _databasePath;
 
         public bool IsOpen
         {
@@ -22,7 +24,16 @@ namespace MiniSQLite.Services
             }
         }
 
-        public string DatabasePath { get; private set; }
+        public string DatabasePath
+        {
+            get
+            {
+                lock (_syncRoot)
+                {
+                    return _databasePath;
+                }
+            }
+        }
 
         public SQLiteConnection Connection
         {
@@ -32,6 +43,25 @@ namespace MiniSQLite.Services
                 {
                     return _connection;
                 }
+            }
+        }
+
+        public ConnectionLease AcquireConnection()
+        {
+            Monitor.Enter(_syncRoot);
+            try
+            {
+                if (_connection == null || _connection.State != ConnectionState.Open)
+                {
+                    throw new InvalidOperationException("No database is currently open.");
+                }
+
+                return new ConnectionLease(_syncRoot, _connection);
+            }
+            catch
+            {
+                Monitor.Exit(_syncRoot);
+                throw;
             }
         }
 
@@ -65,7 +95,7 @@ namespace MiniSQLite.Services
 
                     SQLiteConnection previousConnection = _connection;
                     _connection = newConnection;
-                    DatabasePath = fullPath;
+                    _databasePath = fullPath;
                     newConnection = null;
 
                     if (previousConnection != null)
@@ -110,6 +140,36 @@ namespace MiniSQLite.Services
         public void Dispose()
         {
             Close();
+        }
+
+        public sealed class ConnectionLease : IDisposable
+        {
+            private object _syncRoot;
+            private SQLiteConnection _connection;
+
+            internal ConnectionLease(object syncRoot, SQLiteConnection connection)
+            {
+                _syncRoot = syncRoot;
+                _connection = connection;
+            }
+
+            public SQLiteConnection Connection
+            {
+                get { return _connection; }
+            }
+
+            public void Dispose()
+            {
+                object syncRoot = _syncRoot;
+                if (syncRoot == null)
+                {
+                    return;
+                }
+
+                _syncRoot = null;
+                _connection = null;
+                Monitor.Exit(syncRoot);
+            }
         }
 
         private static void ConfigureReadOnlyConnection(SQLiteConnection connection)
@@ -157,7 +217,7 @@ namespace MiniSQLite.Services
         {
             SQLiteConnection connection = _connection;
             _connection = null;
-            DatabasePath = null;
+            _databasePath = null;
 
             if (connection != null)
             {

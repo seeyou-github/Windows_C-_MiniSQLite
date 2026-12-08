@@ -23,7 +23,7 @@ namespace MiniSQLite.Forms
             ShowInTaskbar = false;
             BackColor = Theme.WindowBack;
             ForeColor = Theme.Text;
-            Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+            Font = Theme.UiFont;
 
             _content = isNull ? string.Empty : (content ?? string.Empty);
 
@@ -49,6 +49,7 @@ namespace MiniSQLite.Forms
                 ReadOnly = true,
                 WordWrap = true,
                 ScrollBars = ScrollBars.Both,
+                MaxLength = int.MaxValue,
                 Text = isNull ? "(NULL)" : _content,
                 ForeColor = isNull ? Theme.TextMuted : Theme.Text
             };

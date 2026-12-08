@@ -55,6 +55,7 @@ namespace MiniSQLite.Forms
         private ContextMenuStrip _databaseTreeMenu;
         private DatabaseObject _contextMenuObject;
         private IList<ColumnInfo> _selectedColumns;
+        private Dictionary<string, float> _columnFillWeights;
         private ComboBox _searchColumnCombo;
         private TextBox _searchBox;
         private Button _searchButton;
@@ -166,7 +167,7 @@ namespace MiniSQLite.Forms
             }
 
             ClientSize = new Size(width, height);
-            Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+            Font = Theme.UiFont;
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
             KeyPreview = true;
@@ -302,7 +303,7 @@ namespace MiniSQLite.Forms
                 Dock = DockStyle.Top,
                 Height = 30,
                 Padding = new Padding(10, 0, 0, 0),
-                Font = new Font(Font, FontStyle.Bold),
+                Font = Theme.HeaderFont,
                 ForeColor = Theme.TextMuted,
                 BackColor = Theme.WindowBack,
                 TextAlign = ContentAlignment.MiddleLeft
@@ -742,6 +743,7 @@ namespace MiniSQLite.Forms
                 return false;
             }
 
+            _dataQueryService.InvalidateCache();
             return true;
         }
 
@@ -778,7 +780,15 @@ namespace MiniSQLite.Forms
                 return;
             }
 
-            PopulateTree(objects, previousSelection);
+            try
+            {
+                PopulateTree(objects, previousSelection);
+            }
+            catch (Exception ex)
+            {
+                UpdateDatabaseState();
+                ShowDatabaseError("Refresh database objects failed", ex);
+            }
         }
 
         private void SetBusy(bool busy)
@@ -990,9 +1000,16 @@ namespace MiniSQLite.Forms
                 }
             }
 
-            using (var form = new StructureForm(databaseObject, columns))
+            try
             {
-                form.ShowDialog(this);
+                using (var form = new StructureForm(databaseObject, columns))
+                {
+                    form.ShowDialog(this);
+                }
+            }
+            catch (Exception ex)
+            {
+                ShowDatabaseError("Show structure failed", ex);
             }
         }
 
@@ -1016,6 +1033,7 @@ namespace MiniSQLite.Forms
 
             ResetSearchState();
             _selectedColumns = null;
+            _columnFillWeights = null;
             _currentPage = 0;
             _totalRows = 0;
             UpdatePaginationState();
@@ -1035,6 +1053,7 @@ namespace MiniSQLite.Forms
             ResetSearch();
             ReleaseDataGridDataSource();
             _selectedColumns = null;
+            _columnFillWeights = null;
             _currentPage = 0;
             _totalRows = 0;
             UpdatePaginationState();
@@ -1111,9 +1130,23 @@ namespace MiniSQLite.Forms
 
             _currentPage = pageIndex;
             _totalRows = page.TotalRows;
-            BindPage(page);
-            UpdatePaginationState();
-            return true;
+            try
+            {
+                BindPage(page);
+                UpdatePaginationState();
+                return true;
+            }
+            catch (Exception ex)
+            {
+                if (!ReferenceEquals(_dataGrid.DataSource, page.Data))
+                {
+                    page.Data.Dispose();
+                }
+
+                ClearObjectContent();
+                ShowDatabaseError("Load data failed", ex);
+                return false;
+            }
         }
 
         private async Task<bool> LoadColumnsAsync(DatabaseObject databaseObject)
@@ -1153,9 +1186,18 @@ namespace MiniSQLite.Forms
                 return false;
             }
 
-            _selectedColumns = columns;
-            PopulateSearchColumns(columns);
-            return columns != null && columns.Count > 0;
+            try
+            {
+                _selectedColumns = columns;
+                PopulateSearchColumns(columns);
+                return columns != null && columns.Count > 0;
+            }
+            catch (Exception ex)
+            {
+                _selectedColumns = null;
+                ShowDatabaseError("Load structure failed", ex);
+                return false;
+            }
         }
 
         private void PopulateSearchColumns(IList<ColumnInfo> columns)
@@ -1211,6 +1253,7 @@ namespace MiniSQLite.Forms
         private void BindPage(PageResult page)
         {
             DataTable previousTable = _dataGrid.DataSource as DataTable;
+            bool dataSourceReplaced = false;
 
             _dataGrid.SuspendLayout();
             SendMessage(_dataGrid.Handle, WmSetRedraw, IntPtr.Zero, IntPtr.Zero);
@@ -1218,11 +1261,7 @@ namespace MiniSQLite.Forms
             {
                 _dataGrid.AutoGenerateColumns = true;
                 _dataGrid.DataSource = page.Data;
-
-                if (previousTable != null && !ReferenceEquals(previousTable, page.Data))
-                {
-                    previousTable.Dispose();
-                }
+                dataSourceReplaced = true;
 
                 foreach (DataGridViewColumn column in _dataGrid.Columns)
                 {
@@ -1245,12 +1284,45 @@ namespace MiniSQLite.Forms
                 SendMessage(_dataGrid.Handle, WmSetRedraw, (IntPtr)1, IntPtr.Zero);
                 _dataGrid.ResumeLayout();
                 _dataGrid.Invalidate();
+
+                if (dataSourceReplaced &&
+                    previousTable != null &&
+                    !ReferenceEquals(previousTable, page.Data))
+                {
+                    previousTable.Dispose();
+                }
             }
         }
 
         private void ApplyColumnFillWeights()
         {
+            if (_columnFillWeights != null &&
+                _columnFillWeights.Count == _dataGrid.Columns.Count)
+            {
+                bool canReuse = true;
+                foreach (DataGridViewColumn column in _dataGrid.Columns)
+                {
+                    if (!_columnFillWeights.ContainsKey(column.Name))
+                    {
+                        canReuse = false;
+                        break;
+                    }
+                }
+
+                if (canReuse)
+                {
+                    foreach (DataGridViewColumn column in _dataGrid.Columns)
+                    {
+                        column.FillWeight = _columnFillWeights[column.Name];
+                        column.MinimumWidth = 60;
+                    }
+
+                    return;
+                }
+            }
+
             const int sampleRowCount = 50;
+            var weights = new Dictionary<string, float>(StringComparer.Ordinal);
 
             foreach (DataGridViewColumn column in _dataGrid.Columns)
             {
@@ -1275,9 +1347,13 @@ namespace MiniSQLite.Forms
                         TextRenderer.MeasureText(text, _dataGrid.Font).Width + 16);
                 }
 
-                column.FillWeight = Math.Max(60, Math.Min(360, width));
+                float fillWeight = Math.Max(60, Math.Min(360, width));
+                column.FillWeight = fillWeight;
                 column.MinimumWidth = 60;
+                weights[column.Name] = fillWeight;
             }
+
+            _columnFillWeights = weights;
         }
 
         private int GetPageSize()
@@ -1333,11 +1409,11 @@ namespace MiniSQLite.Forms
             _searchBox.ForeColor = canNavigate ? Theme.Text : Theme.TextMuted;
 
             _searchButton.Enabled = canNavigate;
-            _searchColumnCombo.Enabled = true;
+            _searchColumnCombo.Enabled = canNavigate;
             _searchColumnCombo.TabStop = canNavigate;
             _searchColumnCombo.ForeColor = canNavigate ? Theme.Text : Theme.TextMuted;
             _clearSearchButton.Enabled = canNavigate;
-            _pageSizeCombo.Enabled = true;
+            _pageSizeCombo.Enabled = canNavigate;
             _pageSizeCombo.TabStop = canNavigate;
             _pageSizeCombo.ForeColor = canNavigate ? Theme.Text : Theme.TextMuted;
         }

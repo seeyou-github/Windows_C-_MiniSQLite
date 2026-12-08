@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Data;
 using System.Data.SQLite;
 using System.Globalization;
 using MiniSQLite.Helpers;
@@ -29,34 +28,37 @@ namespace MiniSQLite.Services
 
         public IList<DatabaseObject> GetDatabaseObjects()
         {
-            SQLiteConnection connection = GetOpenConnection();
-            var objects = new List<DatabaseObject>();
-
-            using (SQLiteCommand command = connection.CreateCommand())
+            using (var lease = _databaseService.AcquireConnection())
             {
-                command.CommandText = ObjectQuery;
-                using (SQLiteDataReader reader = command.ExecuteReader())
+                SQLiteConnection connection = lease.Connection;
+                var objects = new List<DatabaseObject>();
+
+                using (SQLiteCommand command = connection.CreateCommand())
                 {
-                    while (reader.Read())
+                    command.CommandText = ObjectQuery;
+                    using (SQLiteDataReader reader = command.ExecuteReader())
                     {
-                        string name = reader.GetString(0);
-                        if (IsSystemObject(name))
+                        while (reader.Read())
                         {
-                            continue;
+                            string name = reader.GetString(0);
+                            if (IsSystemObject(name))
+                            {
+                                continue;
+                            }
+
+                            string type = reader.GetString(1);
+                            DatabaseObjectType objectType =
+                                string.Equals(type, "view", StringComparison.OrdinalIgnoreCase)
+                                    ? DatabaseObjectType.View
+                                    : DatabaseObjectType.Table;
+
+                            objects.Add(new DatabaseObject(name, objectType));
                         }
-
-                        string type = reader.GetString(1);
-                        DatabaseObjectType objectType =
-                            string.Equals(type, "view", StringComparison.OrdinalIgnoreCase)
-                                ? DatabaseObjectType.View
-                                : DatabaseObjectType.Table;
-
-                        objects.Add(new DatabaseObject(name, objectType));
                     }
                 }
-            }
 
-            return objects;
+                return objects;
+            }
         }
 
         public IList<ColumnInfo> GetColumns(DatabaseObject databaseObject)
@@ -66,46 +68,38 @@ namespace MiniSQLite.Services
                 throw new ArgumentNullException(nameof(databaseObject));
             }
 
-            SQLiteConnection connection = GetOpenConnection();
-            var columns = new List<ColumnInfo>();
-
-            using (SQLiteCommand command = connection.CreateCommand())
+            using (var lease = _databaseService.AcquireConnection())
             {
-                command.CommandText =
-                    "PRAGMA table_info(" + IdentifierHelper.QuoteIdentifier(databaseObject.Name) + ");";
+                SQLiteConnection connection = lease.Connection;
+                var columns = new List<ColumnInfo>();
 
-                using (SQLiteDataReader reader = command.ExecuteReader())
+                using (SQLiteCommand command = connection.CreateCommand())
                 {
-                    while (reader.Read())
-                    {
-                        string name = reader.GetString(1);
-                        string dataType = Convert.ToString(reader.GetValue(2), CultureInfo.InvariantCulture);
-                        bool isNotNull =
-                            Convert.ToInt32(reader.GetValue(3), CultureInfo.InvariantCulture) != 0;
-                        string defaultValue = reader.IsDBNull(4)
-                            ? null
-                            : Convert.ToString(reader.GetValue(4), CultureInfo.InvariantCulture);
-                        int primaryKeyOrder =
-                            Convert.ToInt32(reader.GetValue(5), CultureInfo.InvariantCulture);
+                    command.CommandText =
+                        "PRAGMA table_info(" + IdentifierHelper.QuoteIdentifier(databaseObject.Name) + ");";
 
-                        columns.Add(
-                            new ColumnInfo(name, dataType, isNotNull, defaultValue, primaryKeyOrder));
+                    using (SQLiteDataReader reader = command.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            string name = reader.GetString(1);
+                            string dataType = Convert.ToString(reader.GetValue(2), CultureInfo.InvariantCulture);
+                            bool isNotNull =
+                                Convert.ToInt32(reader.GetValue(3), CultureInfo.InvariantCulture) != 0;
+                            string defaultValue = reader.IsDBNull(4)
+                                ? null
+                                : Convert.ToString(reader.GetValue(4), CultureInfo.InvariantCulture);
+                            int primaryKeyOrder =
+                                Convert.ToInt32(reader.GetValue(5), CultureInfo.InvariantCulture);
+
+                            columns.Add(
+                                new ColumnInfo(name, dataType, isNotNull, defaultValue, primaryKeyOrder));
+                        }
                     }
                 }
+
+                return columns;
             }
-
-            return columns;
-        }
-
-        private SQLiteConnection GetOpenConnection()
-        {
-            SQLiteConnection connection = _databaseService.Connection;
-            if (connection == null || connection.State != ConnectionState.Open)
-            {
-                throw new InvalidOperationException("No database is currently open.");
-            }
-
-            return connection;
         }
 
         private static bool IsSystemObject(string name)

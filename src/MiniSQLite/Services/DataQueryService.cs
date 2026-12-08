@@ -10,7 +10,15 @@ namespace MiniSQLite.Services
 {
     public sealed class DataQueryService
     {
+        private const int MaxCachedRowCounts = 64;
+        private const int MaxFallbackOrderColumns = 8;
+
         private readonly DatabaseService _databaseService;
+        private readonly object _cacheLock = new object();
+        private readonly Dictionary<string, QueryMetadata> _metadataCache =
+            new Dictionary<string, QueryMetadata>(StringComparer.Ordinal);
+        private readonly Dictionary<string, long> _rowCountCache =
+            new Dictionary<string, long>(StringComparer.Ordinal);
 
         public DataQueryService(DatabaseService databaseService)
         {
@@ -20,6 +28,15 @@ namespace MiniSQLite.Services
             }
 
             _databaseService = databaseService;
+        }
+
+        public void InvalidateCache()
+        {
+            lock (_cacheLock)
+            {
+                _metadataCache.Clear();
+                _rowCountCache.Clear();
+            }
         }
 
         public PageResult GetPage(DatabaseObject databaseObject, long offset, int limit)
@@ -48,77 +65,126 @@ namespace MiniSQLite.Services
                 throw new ArgumentOutOfRangeException(nameof(limit));
             }
 
-            SQLiteConnection connection = GetOpenConnection();
+            using (var lease = _databaseService.AcquireConnection())
+            {
+                SQLiteConnection connection = lease.Connection;
+                QueryMetadata metadata = GetMetadata(connection, databaseObject);
+                SearchFilter filter = BuildSearchFilter(metadata.Columns, search);
+
+                string sql =
+                    "SELECT " + metadata.SelectList +
+                    " FROM " + IdentifierHelper.QuoteIdentifier(databaseObject.Name) +
+                    filter.WhereSql +
+                    metadata.OrderBy +
+                    " LIMIT @limit OFFSET @offset;";
+
+                var table = new DataTable { Locale = CultureInfo.CurrentCulture };
+                try
+                {
+                    var usedColumnNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                    using (SQLiteCommand command = connection.CreateCommand())
+                    {
+                        command.CommandText = sql;
+                        command.Parameters.AddWithValue("@limit", limit);
+                        command.Parameters.AddWithValue("@offset", offset);
+                        if (filter.IsActive)
+                        {
+                            command.Parameters.AddWithValue("@pattern", filter.Pattern);
+                        }
+
+                        using (SQLiteDataReader reader = command.ExecuteReader())
+                        {
+                            for (int i = 0; i < reader.FieldCount; i++)
+                            {
+                                string columnName = GetUniqueColumnName(reader.GetName(i), i, usedColumnNames);
+                                table.Columns.Add(columnName, typeof(string));
+                            }
+
+                            while (reader.Read())
+                            {
+                                object[] values = new object[reader.FieldCount];
+                                for (int i = 0; i < reader.FieldCount; i++)
+                                {
+                                    values[i] = FormatValue(reader, i);
+                                }
+
+                                table.Rows.Add(values);
+                            }
+                        }
+                    }
+
+                    long totalRows = GetCachedRowCount(connection, databaseObject.Name, filter);
+                    return new PageResult(table, totalRows);
+                }
+                catch
+                {
+                    table.Dispose();
+                    throw;
+                }
+            }
+        }
+
+        private QueryMetadata GetMetadata(
+            SQLiteConnection connection,
+            DatabaseObject databaseObject)
+        {
+            string key = databaseObject.ObjectType + "\u001F" + databaseObject.Name;
+            lock (_cacheLock)
+            {
+                QueryMetadata cached;
+                if (_metadataCache.TryGetValue(key, out cached))
+                {
+                    return cached;
+                }
+            }
+
             List<ColumnDefinition> columns = ReadColumns(connection, databaseObject.Name);
             if (columns.Count == 0)
             {
                 throw new InvalidOperationException("The selected object has no columns.");
             }
 
-            SearchFilter filter = BuildSearchFilter(columns, search);
+            var metadata = new QueryMetadata(
+                columns,
+                BuildSelectList(columns),
+                BuildOrderBy(connection, databaseObject, columns));
 
-            string sql =
-                "SELECT " + BuildSelectList(columns) +
-                " FROM " + IdentifierHelper.QuoteIdentifier(databaseObject.Name) +
-                filter.WhereSql +
-                BuildOrderBy(connection, databaseObject, columns) +
-                " LIMIT @limit OFFSET @offset;";
-
-            var table = new DataTable { Locale = CultureInfo.CurrentCulture };
-            try
+            lock (_cacheLock)
             {
-                var usedColumnNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-                using (SQLiteCommand command = connection.CreateCommand())
-                {
-                    command.CommandText = sql;
-                    command.Parameters.AddWithValue("@limit", limit);
-                    command.Parameters.AddWithValue("@offset", offset);
-                    if (filter.IsActive)
-                    {
-                        command.Parameters.AddWithValue("@pattern", filter.Pattern);
-                    }
-
-                    using (SQLiteDataReader reader = command.ExecuteReader())
-                    {
-                        for (int i = 0; i < reader.FieldCount; i++)
-                        {
-                            string columnName = GetUniqueColumnName(reader.GetName(i), i, usedColumnNames);
-                            table.Columns.Add(columnName, typeof(string));
-                        }
-
-                        while (reader.Read())
-                        {
-                            object[] values = new object[reader.FieldCount];
-                            for (int i = 0; i < reader.FieldCount; i++)
-                            {
-                                values[i] = FormatValue(reader, i);
-                            }
-
-                            table.Rows.Add(values);
-                        }
-                    }
-                }
-
-                long totalRows = GetRowCount(connection, databaseObject.Name, filter);
-                return new PageResult(table, totalRows);
+                _metadataCache[key] = metadata;
             }
-            catch
-            {
-                table.Dispose();
-                throw;
-            }
+
+            return metadata;
         }
 
-        private SQLiteConnection GetOpenConnection()
+        private long GetCachedRowCount(
+            SQLiteConnection connection,
+            string objectName,
+            SearchFilter filter)
         {
-            SQLiteConnection connection = _databaseService.Connection;
-            if (connection == null || connection.State != ConnectionState.Open)
+            string key = objectName + "\u001F" + filter.WhereSql + "\u001F" + (filter.Pattern ?? string.Empty);
+            lock (_cacheLock)
             {
-                throw new InvalidOperationException("No database is currently open.");
+                long cached;
+                if (_rowCountCache.TryGetValue(key, out cached))
+                {
+                    return cached;
+                }
             }
 
-            return connection;
+            long count = GetRowCount(connection, objectName, filter);
+            lock (_cacheLock)
+            {
+                if (_rowCountCache.Count >= MaxCachedRowCounts)
+                {
+                    _rowCountCache.Clear();
+                }
+
+                _rowCountCache[key] = count;
+            }
+
+            return count;
         }
 
         private static List<ColumnDefinition> ReadColumns(SQLiteConnection connection, string objectName)
@@ -133,8 +199,9 @@ namespace MiniSQLite.Services
                     while (reader.Read())
                     {
                         string name = reader.GetString(1);
+                        string dataType = Convert.ToString(reader.GetValue(2), CultureInfo.InvariantCulture);
                         int primaryKeyOrder = Convert.ToInt32(reader.GetValue(5), CultureInfo.InvariantCulture);
-                        columns.Add(new ColumnDefinition(name, primaryKeyOrder));
+                        columns.Add(new ColumnDefinition(name, dataType, primaryKeyOrder));
                     }
                 }
             }
@@ -163,23 +230,43 @@ namespace MiniSQLite.Services
                         nameof(search));
                 }
 
-                return new SearchFilter(" WHERE " + BuildLikeCondition(column.Name), pattern);
+                return new SearchFilter(" WHERE " + BuildLikeCondition(column), pattern);
             }
 
             var conditions = new List<string>();
             foreach (ColumnDefinition column in columns)
             {
-                conditions.Add(BuildLikeCondition(column.Name));
+                conditions.Add(BuildLikeCondition(column));
             }
 
             return new SearchFilter(" WHERE (" + string.Join(" OR ", conditions) + ")", pattern);
         }
 
-        private static string BuildLikeCondition(string columnName)
+        private static string BuildLikeCondition(ColumnDefinition column)
         {
-            string quotedName = IdentifierHelper.QuoteIdentifier(columnName);
+            string quotedName = IdentifierHelper.QuoteIdentifier(column.Name);
+
+            // TEXT columns can use LIKE directly, which gives SQLite a chance to
+            // use an index. Other affinities still need the BLOB guard and CAST.
+            if (IsTextAffinity(column.DataType))
+            {
+                return quotedName + " LIKE @pattern ESCAPE '\\'";
+            }
+
             return "(CASE WHEN typeof(" + quotedName + ") = 'blob' THEN 0 " +
                    "ELSE CAST(" + quotedName + " AS TEXT) LIKE @pattern ESCAPE '\\' END)";
+        }
+
+        private static bool IsTextAffinity(string dataType)
+        {
+            if (string.IsNullOrEmpty(dataType))
+            {
+                return false;
+            }
+
+            return dataType.IndexOf("CHAR", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   dataType.IndexOf("TEXT", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   dataType.IndexOf("CLOB", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private static ColumnDefinition FindColumn(IList<ColumnDefinition> columns, string name)
@@ -327,9 +414,10 @@ namespace MiniSQLite.Services
             }
 
             var names = new List<string>();
-            foreach (ColumnDefinition column in columns)
+            int count = Math.Min(columns.Count, MaxFallbackOrderColumns);
+            for (int i = 0; i < count; i++)
             {
-                names.Add(column.Name);
+                names.Add(columns[i].Name);
             }
 
             return " ORDER BY " + JoinQuotedIdentifiers(names);
@@ -431,15 +519,37 @@ namespace MiniSQLite.Services
 
         private sealed class ColumnDefinition
         {
-            public ColumnDefinition(string name, int primaryKeyOrder)
+            public ColumnDefinition(string name, string dataType, int primaryKeyOrder)
             {
                 Name = name;
+                DataType = dataType ?? string.Empty;
                 PrimaryKeyOrder = primaryKeyOrder;
             }
 
             public string Name { get; private set; }
 
+            public string DataType { get; private set; }
+
             public int PrimaryKeyOrder { get; private set; }
+        }
+
+        private sealed class QueryMetadata
+        {
+            public QueryMetadata(
+                IList<ColumnDefinition> columns,
+                string selectList,
+                string orderBy)
+            {
+                Columns = columns;
+                SelectList = selectList;
+                OrderBy = orderBy;
+            }
+
+            public IList<ColumnDefinition> Columns { get; private set; }
+
+            public string SelectList { get; private set; }
+
+            public string OrderBy { get; private set; }
         }
     }
 }

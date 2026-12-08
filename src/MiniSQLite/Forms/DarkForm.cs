@@ -21,6 +21,7 @@ namespace MiniSQLite.Forms
 
         private int _originalExStyle;
         private bool _flickerFreeShowPending = true;
+        private Icon _applicationIcon;
 
         protected DarkForm()
         {
@@ -30,10 +31,10 @@ namespace MiniSQLite.Forms
                 true);
             BackColor = Theme.WindowBack;
 
-            Icon applicationIcon = IconFactory.CreateApplicationIcon();
-            if (applicationIcon != null)
+            _applicationIcon = IconFactory.CreateApplicationIcon();
+            if (_applicationIcon != null)
             {
-                Icon = applicationIcon;
+                Icon = _applicationIcon;
             }
         }
 
@@ -62,7 +63,13 @@ namespace MiniSQLite.Forms
 
             _originalExStyle = GetWindowLong(Handle, GwlExStyle) & ~WsExLayered;
             SetWindowLong(Handle, GwlExStyle, _originalExStyle | WsExLayered);
-            SetLayeredWindowAttributes(Handle, 0, 0, LwaAlpha);
+            if (!SetLayeredWindowAttributes(Handle, 0, 0, LwaAlpha))
+            {
+                // If layering is unavailable, keep the window visible rather than
+                // leaving it permanently transparent.
+                SetWindowLong(Handle, GwlExStyle, _originalExStyle);
+                _flickerFreeShowPending = false;
+            }
         }
 
         protected override void OnShown(EventArgs e)
@@ -114,6 +121,18 @@ namespace MiniSQLite.Forms
             }
 
             base.WndProc(ref m);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing && _applicationIcon != null)
+            {
+                Icon = null;
+                _applicationIcon.Dispose();
+                _applicationIcon = null;
+            }
+
+            base.Dispose(disposing);
         }
 
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
