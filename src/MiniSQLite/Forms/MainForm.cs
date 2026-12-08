@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Data;
 using System.Drawing;
 using System.Globalization;
@@ -39,20 +40,20 @@ namespace MiniSQLite.Forms
         private long _totalRows;
         private bool _isBusy;
 
-        private ToolStrip _toolStrip;
         private ToolStripButton _openButton;
         private ToolStripButton _refreshButton;
         private ToolStripButton _closeButton;
         private SplitContainer _splitContainer;
         private TreeView _databaseTree;
-        private DarkTabControl _contentTabs;
+        private ContextMenuStrip _databaseTreeMenu;
+        private DatabaseObject _contextMenuObject;
+        private IList<ColumnInfo> _selectedColumns;
         private ComboBox _searchColumnCombo;
         private TextBox _searchBox;
         private Button _searchButton;
         private Button _clearSearchButton;
         private SearchCriteria _searchCriteria;
         private DataGridView _dataGrid;
-        private DataGridView _structureGrid;
         private Button _firstPageButton;
         private Button _previousPageButton;
         private Button _nextPageButton;
@@ -60,8 +61,6 @@ namespace MiniSQLite.Forms
         private Label _pageLabel;
         private ComboBox _pageSizeCombo;
         private Label _recordCountLabel;
-        private ToolStripStatusLabel _statusLabel;
-        private ToolStripStatusLabel _databasePathLabel;
         private ContextMenuStrip _dataGridMenu;
 
         public MainForm()
@@ -78,7 +77,6 @@ namespace MiniSQLite.Forms
             DarkModeHelper.EnableDarkTitleBar(this);
             DarkModeHelper.ApplyExplorerTheme(_databaseTree);
             DarkModeHelper.ApplyExplorerTheme(_dataGrid);
-            DarkModeHelper.ApplyExplorerTheme(_structureGrid);
             DarkModeHelper.ApplyExplorerTheme(_searchBox);
             DarkModeHelper.ApplyExplorerTheme(_searchColumnCombo);
             DarkModeHelper.ApplyExplorerTheme(_pageSizeCombo);
@@ -90,11 +88,6 @@ namespace MiniSQLite.Forms
         private void ApplyThemeMetrics()
         {
             double scale = DeviceDpi / 96.0;
-            _toolStrip.PerformLayout();
-            int headerHeight = Math.Max(1, _toolStrip.Height);
-            _contentTabs.ItemSize = new Size(
-                (int)Math.Round(110.0 * scale),
-                headerHeight);
             _databaseTree.ItemHeight = (int)Math.Round(24.0 * scale);
         }
 
@@ -103,7 +96,12 @@ namespace MiniSQLite.Forms
             if (_isBusy)
             {
                 e.Cancel = true;
-                _statusLabel.Text = "Please wait for the current database operation to finish.";
+                MessageBox.Show(
+                    this,
+                    "Please wait for the current database operation to finish.",
+                    "MiniSQLite",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
                 return;
             }
 
@@ -122,6 +120,11 @@ namespace MiniSQLite.Forms
                 if (_dataGridMenu != null)
                 {
                     _dataGridMenu.Dispose();
+                }
+
+                if (_databaseTreeMenu != null)
+                {
+                    _databaseTreeMenu.Dispose();
                 }
             }
 
@@ -144,10 +147,8 @@ namespace MiniSQLite.Forms
             ForeColor = Theme.Text;
 
             _splitContainer = CreateSplitContainer();
-            StatusStrip statusStrip = CreateStatusStrip();
 
             Controls.Add(_splitContainer);
-            Controls.Add(statusStrip);
 
             ResumeLayout(false);
             PerformLayout();
@@ -240,7 +241,7 @@ namespace MiniSQLite.Forms
             splitContainer.Panel1.BackColor = Theme.WindowBack;
             splitContainer.Panel2.BackColor = Theme.WindowBack;
             splitContainer.Panel1.Controls.Add(CreateDatabasePanel());
-            splitContainer.Panel2.Controls.Add(CreateContentTabs());
+            splitContainer.Panel2.Controls.Add(CreateContentView());
             return splitContainer;
         }
 
@@ -252,7 +253,7 @@ namespace MiniSQLite.Forms
                 BackColor = Theme.WindowBack
             };
 
-            _toolStrip = CreateToolStrip();
+            ToolStrip toolStrip = CreateToolStrip();
 
             var header = new Label
             {
@@ -278,41 +279,34 @@ namespace MiniSQLite.Forms
             };
             _databaseTree.AfterSelect += DatabaseTree_AfterSelect;
 
+            _databaseTreeMenu = new ContextMenuStrip
+            {
+                BackColor = Theme.Surface,
+                ForeColor = Theme.Text,
+                ShowImageMargin = false,
+                Renderer = Theme.CreateToolStripRenderer()
+            };
+            _databaseTreeMenu.Items.Add("Show Structure", null, ShowStructureMenuItem_Click);
+            _databaseTreeMenu.Opening += DatabaseTreeMenu_Opening;
+            _databaseTree.ContextMenuStrip = _databaseTreeMenu;
+
             panel.Controls.Add(_databaseTree);
             panel.Controls.Add(header);
-            panel.Controls.Add(_toolStrip);
+            panel.Controls.Add(toolStrip);
             SetTreeRoot("No database opened");
             return panel;
         }
 
-        private Control CreateContentTabs()
+        private Control CreateContentView()
         {
-            _contentTabs = new DarkTabControl
+            var panel = new Panel
             {
-                Dock = DockStyle.Fill
-            };
-
-            var dataTab = new Panel
-            {
-                Text = "Data",
+                Dock = DockStyle.Fill,
                 Padding = new Padding(8),
-                BackColor = Theme.WindowBack,
-                ForeColor = Theme.Text
+                BackColor = Theme.WindowBack
             };
-            dataTab.Controls.Add(CreateDataPage());
-
-            var structureTab = new Panel
-            {
-                Text = "Structure",
-                Padding = new Padding(8),
-                BackColor = Theme.WindowBack,
-                ForeColor = Theme.Text
-            };
-            structureTab.Controls.Add(CreateStructurePage());
-
-            _contentTabs.TabPages.Add(dataTab);
-            _contentTabs.TabPages.Add(structureTab);
-            return _contentTabs;
+            panel.Controls.Add(CreateDataPage());
+            return panel;
         }
 
         private Control CreateDataPage()
@@ -559,65 +553,6 @@ namespace MiniSQLite.Forms
             };
         }
 
-        private Control CreateStructurePage()
-        {
-            _structureGrid = new DataGridView
-            {
-                Dock = DockStyle.Fill,
-                AllowUserToAddRows = false,
-                AllowUserToDeleteRows = false,
-                AllowUserToResizeRows = false,
-                ReadOnly = true,
-                RowHeadersVisible = false,
-                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-                BorderStyle = BorderStyle.FixedSingle,
-                SelectionMode = DataGridViewSelectionMode.FullRowSelect,
-                MultiSelect = false,
-                ClipboardCopyMode = DataGridViewClipboardCopyMode.EnableAlwaysIncludeHeaderText,
-                EnableHeadersVisualStyles = false
-            };
-            Theme.ApplyDataGridView(_structureGrid);
-            _structureGrid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-            _structureGrid.Columns.Add(CreateStructureColumn("ColumnName", "Name", 28));
-            _structureGrid.Columns.Add(CreateStructureColumn("ColumnType", "Type", 22));
-            _structureGrid.Columns.Add(CreateStructureColumn("NotNull", "Not Null", 12));
-            _structureGrid.Columns.Add(CreateStructureColumn("DefaultValue", "Default", 24));
-            _structureGrid.Columns.Add(CreateStructureColumn("PrimaryKey", "Primary Key", 14));
-            return _structureGrid;
-        }
-
-        private static DataGridViewTextBoxColumn CreateStructureColumn(string name, string headerText, int fillWeight)
-        {
-            return new DataGridViewTextBoxColumn
-            {
-                Name = name,
-                HeaderText = headerText,
-                FillWeight = fillWeight,
-                ReadOnly = true,
-                SortMode = DataGridViewColumnSortMode.Automatic
-            };
-        }
-
-        private StatusStrip CreateStatusStrip()
-        {
-            var statusStrip = new StatusStrip
-            {
-                Dock = DockStyle.Bottom
-            };
-            Theme.ApplyStatusStrip(statusStrip);
-
-            _statusLabel = new ToolStripStatusLabel("Ready");
-            _databasePathLabel = new ToolStripStatusLabel("No database opened")
-            {
-                Spring = true,
-                TextAlign = ContentAlignment.MiddleRight
-            };
-
-            statusStrip.Items.Add(_statusLabel);
-            statusStrip.Items.Add(_databasePathLabel);
-            return statusStrip;
-        }
-
         private async void OpenButton_Click(object sender, EventArgs e)
         {
             if (_isBusy)
@@ -642,13 +577,12 @@ namespace MiniSQLite.Forms
                 string fileName = dialog.FileName;
                 bool opened = await RunDatabaseOperationAsync(
                     () => _databaseService.Open(fileName),
-                    "Opening database...",
                     "Open database failed");
 
                 if (opened)
                 {
                     _selectedObject = null;
-                    await RefreshObjectListAsync("Database opened.");
+                    await RefreshObjectListAsync();
                 }
             }
         }
@@ -662,12 +596,11 @@ namespace MiniSQLite.Forms
 
             bool reloaded = await RunDatabaseOperationAsync(
                 () => _databaseService.Reload(),
-                "Refreshing database...",
                 "Refresh database failed");
 
             if (reloaded)
             {
-                await RefreshObjectListAsync("Database refreshed.");
+                await RefreshObjectListAsync();
             }
         }
 
@@ -678,20 +611,14 @@ namespace MiniSQLite.Forms
                 return;
             }
 
-            bool closed = await RunDatabaseOperationAsync(
+            await RunDatabaseOperationAsync(
                 () => _databaseService.Close(),
-                "Closing database...",
                 "Close database failed");
-
-            if (closed)
-            {
-                _statusLabel.Text = "Database closed.";
-            }
         }
 
-        private async Task<bool> RunDatabaseOperationAsync(Action operation, string busyText, string errorTitle)
+        private async Task<bool> RunDatabaseOperationAsync(Action operation, string errorTitle)
         {
-            SetBusy(true, busyText);
+            SetBusy(true);
 
             Exception error = null;
             try
@@ -704,14 +631,13 @@ namespace MiniSQLite.Forms
             }
             finally
             {
-                SetBusy(false, null);
+                SetBusy(false);
             }
 
             UpdateDatabaseState();
 
             if (error != null)
             {
-                _statusLabel.Text = "Ready";
                 ShowDatabaseError(errorTitle, error);
                 return false;
             }
@@ -719,7 +645,7 @@ namespace MiniSQLite.Forms
             return true;
         }
 
-        private async Task RefreshObjectListAsync(string successText)
+        private async Task RefreshObjectListAsync()
         {
             if (!_databaseService.IsOpen)
             {
@@ -728,7 +654,7 @@ namespace MiniSQLite.Forms
 
             DatabaseObject previousSelection = _selectedObject;
             SetTreeRoot(Path.GetFileName(_databaseService.DatabasePath));
-            SetBusy(true, "Loading database objects...");
+            SetBusy(true);
 
             IList<DatabaseObject> objects = null;
             Exception error = null;
@@ -742,7 +668,7 @@ namespace MiniSQLite.Forms
             }
             finally
             {
-                SetBusy(false, null);
+                SetBusy(false);
             }
 
             if (error != null)
@@ -753,10 +679,9 @@ namespace MiniSQLite.Forms
             }
 
             PopulateTree(objects, previousSelection);
-            _statusLabel.Text = successText;
         }
 
-        private void SetBusy(bool busy, string statusText)
+        private void SetBusy(bool busy)
         {
             _isBusy = busy;
             UseWaitCursor = busy;
@@ -764,11 +689,6 @@ namespace MiniSQLite.Forms
             _refreshButton.Enabled = !busy && _databaseService.IsOpen;
             _closeButton.Enabled = !busy && _databaseService.IsOpen;
             _databaseTree.Enabled = !busy;
-
-            if (statusText != null)
-            {
-                _statusLabel.Text = statusText;
-            }
 
             UpdatePaginationState();
         }
@@ -782,17 +702,12 @@ namespace MiniSQLite.Forms
 
             if (isOpen)
             {
-                string path = _databaseService.DatabasePath;
-                string fileName = Path.GetFileName(path);
+                string fileName = Path.GetFileName(_databaseService.DatabasePath);
                 Text = "MiniSQLite - " + fileName;
-                _databasePathLabel.Text = path;
-                _databasePathLabel.ToolTipText = path;
             }
             else
             {
                 Text = "MiniSQLite";
-                _databasePathLabel.Text = "No database opened";
-                _databasePathLabel.ToolTipText = string.Empty;
                 _selectedObject = null;
                 SetTreeRoot("No database opened");
                 ClearObjectContent();
@@ -924,6 +839,63 @@ namespace MiniSQLite.Forms
             return null;
         }
 
+        private void DatabaseTreeMenu_Opening(object sender, CancelEventArgs e)
+        {
+            TreeNode node = _databaseTree.GetNodeAt(_databaseTree.PointToClient(Cursor.Position));
+            if (node == null)
+            {
+                node = _databaseTree.SelectedNode;
+            }
+
+            _contextMenuObject = node == null ? null : node.Tag as DatabaseObject;
+            e.Cancel = _contextMenuObject == null || !_databaseService.IsOpen || _isBusy;
+        }
+
+        private async void ShowStructureMenuItem_Click(object sender, EventArgs e)
+        {
+            DatabaseObject databaseObject = _contextMenuObject;
+            if (databaseObject == null || !_databaseService.IsOpen || _isBusy)
+            {
+                return;
+            }
+
+            IList<ColumnInfo> columns = null;
+            if (ReferenceEquals(_selectedObject, databaseObject) && _selectedColumns != null)
+            {
+                columns = _selectedColumns;
+            }
+
+            if (columns == null)
+            {
+                SetBusy(true);
+
+                Exception error = null;
+                try
+                {
+                    columns = await Task.Run(() => _schemaService.GetColumns(databaseObject));
+                }
+                catch (Exception ex)
+                {
+                    error = ex;
+                }
+                finally
+                {
+                    SetBusy(false);
+                }
+
+                if (error != null)
+                {
+                    ShowDatabaseError("Load structure failed", error);
+                    return;
+                }
+            }
+
+            using (var form = new StructureForm(databaseObject, columns))
+            {
+                form.ShowDialog(this);
+            }
+        }
+
         private async void DatabaseTree_AfterSelect(object sender, TreeViewEventArgs e)
         {
             if (e.Node == null)
@@ -939,51 +911,24 @@ namespace MiniSQLite.Forms
 
             if (databaseObject == null)
             {
-                if (e.Node.Name == "tables")
-                {
-                    _statusLabel.Text = "Select a table to browse.";
-                }
-                else if (e.Node.Name == "views")
-                {
-                    _statusLabel.Text = "Select a view to browse.";
-                }
-
                 return;
             }
 
-            _statusLabel.Text =
-                "Selected " + databaseObject.TypeDisplayName.ToLowerInvariant() + ": " + databaseObject.Name;
-            bool dataLoaded = await LoadPageAsync(0);
+            await LoadPageAsync(0);
 
             if (_selectedObject != databaseObject)
             {
                 return;
             }
 
-            bool structureLoaded = await LoadStructureAsync(databaseObject);
-
-            if (_selectedObject != databaseObject)
-            {
-                return;
-            }
-
-            if (dataLoaded && structureLoaded)
-            {
-                int rowCount = _dataGrid.Rows.Count;
-                int columnCount = _structureGrid.Rows.Count;
-                _statusLabel.Text = rowCount == 0
-                    ? "No rows on this page. Loaded " +
-                      columnCount.ToString(CultureInfo.CurrentCulture) + " columns."
-                    : "Loaded " + rowCount.ToString(CultureInfo.CurrentCulture) +
-                      " rows and " + columnCount.ToString(CultureInfo.CurrentCulture) + " columns.";
-            }
+            await LoadColumnsAsync(databaseObject);
         }
 
         private void ClearObjectContent()
         {
             ResetSearch();
             ReleaseDataGridDataSource();
-            _structureGrid.Rows.Clear();
+            _selectedColumns = null;
             _currentPage = 0;
             _totalRows = 0;
             UpdatePaginationState();
@@ -1023,7 +968,7 @@ namespace MiniSQLite.Forms
             long offset = pageIndex * pageSize;
             SearchCriteria searchCriteria = _searchCriteria;
 
-            SetBusy(true, "Loading data...");
+            SetBusy(true);
 
             PageResult page = null;
             Exception error = null;
@@ -1038,7 +983,7 @@ namespace MiniSQLite.Forms
             }
             finally
             {
-                SetBusy(false, null);
+                SetBusy(false);
             }
 
             if (_selectedObject != databaseObject)
@@ -1054,7 +999,6 @@ namespace MiniSQLite.Forms
             if (error != null)
             {
                 ClearObjectContent();
-                _statusLabel.Text = "Ready";
                 ShowDatabaseError("Load data failed", error);
                 return false;
             }
@@ -1063,23 +1007,17 @@ namespace MiniSQLite.Forms
             _totalRows = page.TotalRows;
             BindPage(page);
             UpdatePaginationState();
-
-            bool isFiltered = searchCriteria != null && searchCriteria.HasKeyword;
-            _statusLabel.Text = page.Data.Rows.Count == 0
-                ? (isFiltered ? "No matching rows on this page." : "No rows on this page.")
-                : "Loaded " + page.Data.Rows.Count.ToString(CultureInfo.CurrentCulture) +
-                  (isFiltered ? " matching rows." : " rows.");
             return true;
         }
 
-        private async Task<bool> LoadStructureAsync(DatabaseObject databaseObject)
+        private async Task<bool> LoadColumnsAsync(DatabaseObject databaseObject)
         {
             if (databaseObject == null || !_databaseService.IsOpen || _isBusy)
             {
                 return false;
             }
 
-            SetBusy(true, "Loading structure...");
+            SetBusy(true);
 
             IList<ColumnInfo> columns = null;
             Exception error = null;
@@ -1093,7 +1031,7 @@ namespace MiniSQLite.Forms
             }
             finally
             {
-                SetBusy(false, null);
+                SetBusy(false);
             }
 
             if (_selectedObject != databaseObject)
@@ -1103,77 +1041,15 @@ namespace MiniSQLite.Forms
 
             if (error != null)
             {
-                _structureGrid.Rows.Clear();
-                _statusLabel.Text = "Structure information is not available.";
+                _selectedColumns = null;
+                PopulateSearchColumns(null);
                 ShowDatabaseError("Load structure failed", error);
                 return false;
             }
 
-            BindStructure(columns, databaseObject.ObjectType);
+            _selectedColumns = columns;
             PopulateSearchColumns(columns);
-
-            if (columns == null || columns.Count == 0)
-            {
-                _statusLabel.Text =
-                    "Structure information is not available for this " +
-                    databaseObject.TypeDisplayName.ToLowerInvariant() + ".";
-                return false;
-            }
-
-            _statusLabel.Text =
-                "Loaded structure: " + columns.Count.ToString(CultureInfo.CurrentCulture) + " columns.";
-            return true;
-        }
-
-        private void BindStructure(IList<ColumnInfo> columns, DatabaseObjectType objectType)
-        {
-            _structureGrid.Rows.Clear();
-
-            if (columns == null || columns.Count == 0)
-            {
-                int placeholderIndex = _structureGrid.Rows.Add();
-                _structureGrid.Rows[placeholderIndex].Cells[0].Value =
-                    "(No structure information available)";
-                return;
-            }
-
-            bool isView = objectType == DatabaseObjectType.View;
-            bool hasCompositePrimaryKey = GetMaxPrimaryKeyOrder(columns) > 1;
-
-            foreach (ColumnInfo column in columns)
-            {
-                string dataType = string.IsNullOrEmpty(column.DataType) ? "—" : column.DataType;
-                string notNull = isView ? "N/A" : (column.IsNotNull ? "Yes" : "No");
-                string defaultValue = isView
-                    ? "N/A"
-                    : (string.IsNullOrEmpty(column.DefaultValue) ? "—" : column.DefaultValue);
-                string primaryKey = isView
-                    ? "N/A"
-                    : (column.IsPrimaryKey
-                        ? (hasCompositePrimaryKey
-                            ? "Yes (" + column.PrimaryKeyOrder.ToString(CultureInfo.CurrentCulture) + ")"
-                            : "Yes")
-                        : "No");
-
-                _structureGrid.Rows.Add(column.Name, dataType, notNull, defaultValue, primaryKey);
-            }
-
-            _structureGrid.ClearSelection();
-        }
-
-        private static int GetMaxPrimaryKeyOrder(IList<ColumnInfo> columns)
-        {
-            int maxOrder = 0;
-
-            foreach (ColumnInfo column in columns)
-            {
-                if (column.PrimaryKeyOrder > maxOrder)
-                {
-                    maxOrder = column.PrimaryKeyOrder;
-                }
-            }
-
-            return maxOrder;
+            return columns != null && columns.Count > 0;
         }
 
         private void PopulateSearchColumns(IList<ColumnInfo> columns)
@@ -1482,11 +1358,15 @@ namespace MiniSQLite.Forms
             try
             {
                 Clipboard.SetText(text);
-                _statusLabel.Text = "Copied to clipboard.";
             }
             catch (ExternalException)
             {
-                _statusLabel.Text = "Could not access the clipboard.";
+                MessageBox.Show(
+                    this,
+                    "Could not access the clipboard.",
+                    "Copy failed",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
             }
         }
 

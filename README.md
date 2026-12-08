@@ -19,11 +19,12 @@ Phase 7：稳定性和发布，已完成。
 - Phase 1 的项目基础、基础窗口和 CI 流水线
 - Phase 2 的只读数据库打开、关闭、重新加载和异常处理
 - Phase 3 的对象树、Tables / Views 列表、对象选择和刷新
-- Phase 4 的分页数据浏览、NULL / BLOB 显示、行号、复制和加载状态
-- Phase 5 的 Structure 结构浏览、字段类型、NULL、默认值和主键信息
+- Phase 4 的分页数据浏览、NULL / BLOB 显示、行号和复制
+- Phase 5 的 Structure 结构查看（右键表或视图选择 Show Structure 弹窗）
 - Phase 6 的搜索框、指定列搜索、参数化查询、BOM 和特殊字符处理
-- 暗色低对比度界面（含滚动条、表头和下拉框），Data / Structure 标签与工具栏同高
+- 暗色低对比度界面（含滚动条、表头和下拉框），右侧直接显示数据表格
 - 移除 About 按钮和 About 窗口
+- 移除 Data / Structure 标签和底部状态栏
 - 全局异常处理，避免未处理异常直接导致程序退出
 - SQLite 原生依赖和 x64 运行环境检查
 - 打开新数据库失败时保留当前已打开的数据库连接
@@ -62,12 +63,12 @@ x64\SQLite.Interop.dll
 
 1. 启动 `MiniSQLite.exe`。
 2. 点击 `Open`，选择 SQLite 数据库文件。
-3. 打开成功后，左侧显示 Tables 和 Views，状态栏显示数据库路径。
-4. 展开 Tables 或 Views，点击表或视图，右侧 Data 标签页显示第一页数据。
+3. 打开成功后，左侧显示 Tables 和 Views，窗口标题显示当前数据库文件名。
+4. 展开 Tables 或 Views，点击表或视图，右侧显示第一页数据。
 5. 在搜索框中输入关键字，选择 `All columns` 或指定列，点击 `Search` 或按 Enter。
 6. 搜索结果可继续使用 First / Previous / Next / Last 翻页，或在 Rows per page 中切换每页记录数。
 7. 点击 `Clear` 清除搜索条件并恢复完整数据。
-8. 切换到 Structure 标签页，查看字段名称、类型、NULL 属性、默认值和主键信息。
+8. 右键左侧的表或视图，选择 `Show Structure`，弹窗查看字段名称、类型、NULL 属性、默认值和主键信息。
 9. 右键单元格可复制当前单元格或整行；也可以使用 Ctrl+C 复制选中单元格。
 10. 点击 `Refresh` 重新读取数据库对象，点击 `Close` 关闭当前数据库。
 

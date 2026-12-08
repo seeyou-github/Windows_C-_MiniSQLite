@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Windows.Forms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using MiniSQLite.Controls;
 using MiniSQLite.Forms;
+using MiniSQLite.Models;
 using MiniSQLite.Theming;
 
 namespace MiniSQLite.Tests
@@ -26,22 +28,53 @@ namespace MiniSQLite.Tests
         }
 
         [STATestMethod]
-        public void MainForm_UsesDarkContentTabsAndNoAboutButton()
+        public void MainForm_UsesDarkContentAndTreeStructureMenu()
         {
             using (var form = new MainForm())
             {
-                DarkTabControl tabs = FindControl<DarkTabControl>(form);
+                Assert.IsNull(FindControl<TabControl>(form));
+                Assert.IsNull(FindControl<StatusStrip>(form));
                 ToolStrip toolStrip = FindControl<ToolStrip>(form);
-                Assert.IsNotNull(tabs);
                 Assert.IsNotNull(toolStrip);
-                Assert.AreEqual(toolStrip.Height, tabs.ItemSize.Height);
-                Assert.IsTrue(tabs.ItemSize.Height > 0);
                 Assert.IsFalse(ContainsToolStripItem(form, "About"));
+
+                TreeView tree = FindControl<TreeView>(form);
+                Assert.IsNotNull(tree);
+                Assert.IsNotNull(tree.ContextMenuStrip);
+                Assert.IsTrue(ContainsContextMenuItem(tree.ContextMenuStrip, "Show Structure"));
 
                 TextBox searchBox = FindControl<TextBox>(form);
                 Assert.IsNotNull(searchBox);
                 Assert.IsInstanceOfType(searchBox, typeof(DarkTextBox));
                 Assert.AreEqual(BorderStyle.None, searchBox.BorderStyle);
+            }
+        }
+
+        [STATestMethod]
+        public void StructureForm_BindsTableStructure()
+        {
+            var columns = new List<ColumnInfo>
+            {
+                new ColumnInfo("id", "INTEGER", true, null, 1),
+                new ColumnInfo("name", "TEXT", false, "'unknown'", 0)
+            };
+
+            using (var form = new StructureForm(
+                new DatabaseObject("users", DatabaseObjectType.Table),
+                columns))
+            {
+                Assert.AreEqual("Structure - users", form.Text);
+
+                DataGridView grid = FindControl<DataGridView>(form);
+                Assert.IsNotNull(grid);
+                Assert.AreEqual(2, grid.Rows.Count);
+                Assert.AreEqual("id", grid.Rows[0].Cells[0].Value);
+                Assert.AreEqual("INTEGER", grid.Rows[0].Cells[1].Value);
+                Assert.AreEqual("Yes", grid.Rows[0].Cells[2].Value);
+                Assert.AreEqual("Yes", grid.Rows[0].Cells[4].Value);
+                Assert.AreEqual("name", grid.Rows[1].Cells[0].Value);
+                Assert.AreEqual("'unknown'", grid.Rows[1].Cells[3].Value);
+                Assert.AreEqual("No", grid.Rows[1].Cells[4].Value);
             }
         }
 
@@ -94,6 +127,24 @@ namespace MiniSQLite.Tests
             }
 
             return null;
+        }
+
+        private static bool ContainsContextMenuItem(ContextMenuStrip menu, string text)
+        {
+            if (menu == null)
+            {
+                return false;
+            }
+
+            foreach (ToolStripItem item in menu.Items)
+            {
+                if (string.Equals(item.Text, text, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static bool ContainsToolStripItem(Control parent, string text)
