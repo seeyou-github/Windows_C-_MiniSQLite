@@ -110,10 +110,27 @@ namespace MiniSQLite.Forms
         {
             if (m.Msg == WmEraseBkgnd)
             {
-                using (Graphics graphics = Graphics.FromHdc(m.WParam))
-                using (var brush = new SolidBrush(Theme.WindowBack))
+                if (m.WParam == IntPtr.Zero)
                 {
-                    graphics.FillRectangle(brush, ClientRectangle);
+                    // Windows sends WM_ERASEBKGND with a null HDC while a window is
+                    // being destroyed (and when it is minimized). GDI+ rejects that
+                    // handle with "Value cannot be null. Parameter name: hdc", which
+                    // used to crash the app on every dialog close and on exit.
+                    m.Result = (IntPtr)1;
+                    return;
+                }
+
+                try
+                {
+                    using (Graphics graphics = Graphics.FromHdc(m.WParam))
+                    using (var brush = new SolidBrush(Theme.WindowBack))
+                    {
+                        graphics.FillRectangle(brush, ClientRectangle);
+                    }
+                }
+                catch (Exception)
+                {
+                    // Never let a background erase take the whole app down.
                 }
 
                 m.Result = (IntPtr)1;

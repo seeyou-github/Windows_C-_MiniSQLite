@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using MiniSQLite.Controls;
@@ -13,6 +14,11 @@ namespace MiniSQLite.Tests
     [TestClass]
     public class ThemeTests
     {
+        private const int WmEraseBkgnd = 0x0002;
+
+        [DllImport("user32.dll", EntryPoint = "SendMessageW")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
         [TestMethod]
         public void Theme_UsesDarkLowContrastPalette()
         {
@@ -57,6 +63,23 @@ namespace MiniSQLite.Tests
             using (var form = new MainForm())
             {
                 Assert.IsNotNull(form.Icon);
+            }
+        }
+
+        [STATestMethod]
+        public void DarkForm_EraseBackgroundWithNullHdc_DoesNotThrow()
+        {
+            // Windows sends WM_ERASEBKGND with a null HDC while a window is being
+            // destroyed. That used to raise ArgumentNullException("hdc") and pop an
+            // unexpected-error dialog whenever a dialog closed or the app exited.
+            using (var form = new CellContentForm("data", 1, "value", false))
+            {
+                IntPtr handle = form.Handle;
+                Assert.AreNotEqual(IntPtr.Zero, handle);
+
+                IntPtr result = SendMessage(handle, WmEraseBkgnd, IntPtr.Zero, IntPtr.Zero);
+
+                Assert.AreEqual((IntPtr)1, result);
             }
         }
 

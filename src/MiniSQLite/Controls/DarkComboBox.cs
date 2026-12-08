@@ -11,10 +11,13 @@ namespace MiniSQLite.Controls
     {
         private const int WmPaint = 0x000F;
         private const int WmEraseBkgnd = 0x0002;
+        private const int WmPrintClient = 0x0318;
         private const int GwlStyle = -16;
         private const int GwlExStyle = -20;
         private const int WsBorder = 0x00800000;
         private const int WsExClientEdge = 0x00000200;
+        private const int WsExStaticEdge = 0x00020000;
+        private const int WsExWindowEdge = 0x00000100;
         private const uint SwpNosize = 0x0001;
         private const uint SwpNomove = 0x0002;
         private const uint SwpNozorder = 0x0004;
@@ -41,9 +44,10 @@ namespace MiniSQLite.Controls
             }
 
             int exStyle = GetWindowLong(Handle, GwlExStyle);
-            if ((exStyle & WsExClientEdge) != 0)
+            int borderExStyles = WsExClientEdge | WsExStaticEdge | WsExWindowEdge;
+            if ((exStyle & borderExStyles) != 0)
             {
-                SetWindowLong(Handle, GwlExStyle, exStyle & ~WsExClientEdge);
+                SetWindowLong(Handle, GwlExStyle, exStyle & ~borderExStyles);
             }
 
             SetWindowPos(
@@ -93,6 +97,18 @@ namespace MiniSQLite.Controls
             Invalidate();
         }
 
+        protected override void OnSelectedIndexChanged(EventArgs e)
+        {
+            base.OnSelectedIndexChanged(e);
+            Invalidate();
+        }
+
+        protected override void OnTextChanged(EventArgs e)
+        {
+            base.OnTextChanged(e);
+            Invalidate();
+        }
+
         protected override void OnDropDown(EventArgs e)
         {
             base.OnDropDown(e);
@@ -103,18 +119,54 @@ namespace MiniSQLite.Controls
         {
             if (m.Msg == WmEraseBkgnd)
             {
+                // Nothing to erase: the whole client area is painted in WM_PAINT.
                 m.Result = (IntPtr)1;
                 return;
             }
 
-            base.WndProc(ref m);
-
             if (m.Msg == WmPaint)
             {
-                using (Graphics graphics = Graphics.FromHwnd(Handle))
+                // Paint entirely on our own. Calling the native handler first would
+                // let the themed control flash its white "hot" background before we
+                // overdraw it, which is what made the control flicker on hover.
+                PaintClientArea();
+                m.Result = IntPtr.Zero;
+                return;
+            }
+
+            if (m.Msg == WmPrintClient && m.WParam != IntPtr.Zero)
+            {
+                using (Graphics graphics = Graphics.FromHdc(m.WParam))
                 {
                     DrawControl(graphics);
                 }
+
+                m.Result = IntPtr.Zero;
+                return;
+            }
+
+            base.WndProc(ref m);
+        }
+
+        private void PaintClientArea()
+        {
+            var paintStruct = new PaintStruct { Reserved = new byte[32] };
+            IntPtr hdc = BeginPaint(Handle, ref paintStruct);
+            try
+            {
+                if (hdc == IntPtr.Zero)
+                {
+                    return;
+                }
+
+                using (Graphics graphics = Graphics.FromHdc(hdc))
+                {
+                    DrawControl(graphics);
+                }
+            }
+            finally
+            {
+                EndPaint(Handle, ref paintStruct);
             }
         }
 
@@ -157,46 +209,48 @@ namespace MiniSQLite.Controls
         private void DrawButton(Graphics graphics)
         {
             int buttonWidth = GetButtonWidth();
-            if (buttonWidth >= ClientSize.Width)
+            if (buttonWidth < ClientSize.Width)
             {
-                return;
-            }
+                var button = new Rectangle(
+                    ClientSize.Width - buttonWidth,
+                    0,
+                    buttonWidth,
+                    ClientSize.Height - 1);
 
-            var button = new Rectangle(
-                ClientSize.Width - buttonWidth,
-                0,
-                buttonWidth,
-                ClientSize.Height - 1);
+                using (var brush = new SolidBrush(Enabled ? Theme.SurfaceAlt : Theme.WindowBack))
+                {
+                    graphics.FillRectangle(brush, button);
+                }
 
-            using (var brush = new SolidBrush(Enabled ? Theme.SurfaceAlt : Theme.WindowBack))
-            {
-                graphics.FillRectangle(brush, button);
+                using (var separator = new Pen(Theme.Border))
+                {
+                    graphics.DrawLine(
+                        separator,
+                        button.Left,
+                        button.Top,
+                        button.Left,
+                        button.Bottom);
+                }
+
+                int centerX = button.Left + (button.Width / 2);
+                int centerY = button.Top + (button.Height / 2);
+                Color arrowColor = Enabled ? Theme.TextMuted : Theme.TextDisabled;
+
+                using (var arrow = new Pen(arrowColor, 1.4F))
+                {
+                    graphics.DrawLine(arrow, centerX - 3, centerY - 1, centerX, centerY + 2);
+                    graphics.DrawLine(arrow, centerX, centerY + 2, centerX + 3, centerY - 1);
+                }
             }
 
             using (var border = new Pen(Theme.Border))
             {
-                graphics.DrawLine(
-                    border,
-                    button.Left,
-                    button.Top,
-                    button.Left,
-                    button.Bottom);
                 graphics.DrawRectangle(
                     border,
                     0,
                     0,
-                    ClientSize.Width - 1,
-                    ClientSize.Height - 1);
-            }
-
-            int centerX = button.Left + (button.Width / 2);
-            int centerY = button.Top + (button.Height / 2);
-            Color arrowColor = Enabled ? Theme.TextMuted : Theme.TextDisabled;
-
-            using (var arrow = new Pen(arrowColor, 1.4F))
-            {
-                graphics.DrawLine(arrow, centerX - 3, centerY - 1, centerX, centerY + 2);
-                graphics.DrawLine(arrow, centerX, centerY + 2, centerX + 3, centerY - 1);
+                    Math.Max(0, ClientSize.Width - 1),
+                    Math.Max(0, ClientSize.Height - 1));
             }
         }
 
@@ -239,6 +293,34 @@ namespace MiniSQLite.Controls
                 TextFormatFlags.VerticalCenter |
                 TextFormatFlags.EndEllipsis);
         }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct PaintStruct
+        {
+            public IntPtr Hdc;
+            public bool Erase;
+            public Rect Paint;
+            public bool Restore;
+            public bool IncUpdate;
+
+            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
+            public byte[] Reserved;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct Rect
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr BeginPaint(IntPtr hWnd, ref PaintStruct paintStruct);
+
+        [DllImport("user32.dll")]
+        private static extern bool EndPaint(IntPtr hWnd, ref PaintStruct paintStruct);
 
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
         private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
