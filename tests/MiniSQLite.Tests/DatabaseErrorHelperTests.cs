@@ -102,7 +102,7 @@ namespace MiniSQLite.Tests
                 "connection was closed");
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow((int)SQLiteErrorCode.NotADb, "not a valid SQLite database")]
         [DataRow((int)SQLiteErrorCode.Corrupt, "appears to be corrupted")]
         [DataRow((int)SQLiteErrorCode.Busy, "currently in use")]
