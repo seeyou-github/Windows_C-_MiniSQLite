@@ -17,7 +17,7 @@ using MiniSQLite.Theming;
 
 namespace MiniSQLite.Forms
 {
-    public class MainForm : Form
+    public class MainForm : DarkForm
     {
         private const string AllColumnsSearchText = "All columns";
         private const int WmSetRedraw = 0x000B;

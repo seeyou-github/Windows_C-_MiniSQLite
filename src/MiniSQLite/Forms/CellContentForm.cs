@@ -9,7 +9,7 @@ using MiniSQLite.Theming;
 
 namespace MiniSQLite.Forms
 {
-    public class CellContentForm : Form
+    public class CellContentForm : DarkForm
     {
         private readonly DarkTextBox _contentBox;
         private readonly string _content;

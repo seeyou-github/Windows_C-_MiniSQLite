@@ -10,7 +10,7 @@ using MiniSQLite.Theming;
 
 namespace MiniSQLite.Forms
 {
-    public class StructureForm : Form
+    public class StructureForm : DarkForm
     {
         private readonly DataGridView _structureGrid;
 
