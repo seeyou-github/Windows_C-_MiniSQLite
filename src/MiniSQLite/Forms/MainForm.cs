@@ -458,7 +458,7 @@ namespace MiniSQLite.Forms
                 RowHeadersVisible = true,
                 RowHeadersWidth = 52,
                 ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
-                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
                 BorderStyle = BorderStyle.FixedSingle,
                 ClipboardCopyMode = DataGridViewClipboardCopyMode.EnableAlwaysIncludeHeaderText,
                 EnableHeadersVisualStyles = false
@@ -1159,12 +1159,46 @@ namespace MiniSQLite.Forms
                 column.DefaultCellStyle.NullValue = "(NULL)";
             }
 
+            ApplyColumnFillWeights();
+
             long lastRowNumber = page.TotalRows > 0 ? page.TotalRows : 1;
             int rowHeaderWidth = TextRenderer.MeasureText(
                 lastRowNumber.ToString("N0", CultureInfo.CurrentCulture),
                 _dataGrid.Font).Width + 16;
             _dataGrid.RowHeadersWidth = Math.Max(52, Math.Min(140, rowHeaderWidth));
             _dataGrid.ClearSelection();
+        }
+
+        private void ApplyColumnFillWeights()
+        {
+            const int sampleRowCount = 50;
+
+            foreach (DataGridViewColumn column in _dataGrid.Columns)
+            {
+                int width = TextRenderer.MeasureText(
+                    column.HeaderText,
+                    _dataGrid.Font).Width + 16;
+
+                int rowsToSample = Math.Min(sampleRowCount, _dataGrid.Rows.Count);
+                for (int rowIndex = 0; rowIndex < rowsToSample; rowIndex++)
+                {
+                    object value = _dataGrid.Rows[rowIndex].Cells[column.Index].FormattedValue;
+                    string text = value == null
+                        ? string.Empty
+                        : Convert.ToString(value, CultureInfo.CurrentCulture);
+                    if (text.Length > 200)
+                    {
+                        text = text.Substring(0, 200);
+                    }
+
+                    width = Math.Max(
+                        width,
+                        TextRenderer.MeasureText(text, _dataGrid.Font).Width + 16);
+                }
+
+                column.FillWeight = Math.Max(60, Math.Min(360, width));
+                column.MinimumWidth = 60;
+            }
         }
 
         private int GetPageSize()

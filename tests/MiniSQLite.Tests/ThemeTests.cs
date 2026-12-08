@@ -52,6 +52,17 @@ namespace MiniSQLite.Tests
         }
 
         [STATestMethod]
+        public void MainForm_DataGridColumnsFillAvailableWidth()
+        {
+            using (var form = new MainForm())
+            {
+                DataGridView grid = FindControl<DataGridView>(form);
+                Assert.IsNotNull(grid);
+                Assert.AreEqual(DataGridViewAutoSizeColumnsMode.Fill, grid.AutoSizeColumnsMode);
+            }
+        }
+
+        [STATestMethod]
         public void MainForm_WindowSizeRespectsMinimum()
         {
             using (var form = new MainForm())
