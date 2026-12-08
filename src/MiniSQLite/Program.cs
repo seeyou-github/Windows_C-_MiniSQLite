@@ -36,6 +36,7 @@ namespace MiniSQLite
                 ShutdownTrace.Write("Program: before Application.Run");
                 Application.Run(new MainForm());
                 ShutdownTrace.Write("Program: after Application.Run");
+                ShutdownTrace.WriteMarker("after-run");
                 return 0;
             }
             catch (Exception exception)

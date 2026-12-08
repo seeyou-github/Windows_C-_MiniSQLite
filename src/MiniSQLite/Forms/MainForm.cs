@@ -125,6 +125,13 @@ namespace MiniSQLite.Forms
             ShutdownTrace.Write("MainForm: OnFormClosed enter");
             base.OnFormClosed(e);
             ShutdownTrace.Write("MainForm: OnFormClosed exit");
+
+            // The message loop does not always observe the main form closing on its
+            // own, which left the process alive after the window disappeared. End the
+            // loop explicitly so closing the window always terminates the app.
+            ShutdownTrace.Write("MainForm: calling Application.Exit");
+            Application.Exit();
+            ShutdownTrace.Write("MainForm: Application.Exit returned");
         }
 
         protected override void OnHandleDestroyed(EventArgs e)
