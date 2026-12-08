@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+using MiniSQLite.Helpers;
 using MiniSQLite.Theming;
 
 namespace MiniSQLite.Controls
@@ -29,6 +30,12 @@ namespace MiniSQLite.Controls
         {
             base.OnEnabledChanged(e);
             Invalidate();
+        }
+
+        protected override void OnDropDown(EventArgs e)
+        {
+            base.OnDropDown(e);
+            DarkModeHelper.ApplyComboBoxDropDown(this);
         }
 
         protected override void WndProc(ref Message m)
@@ -71,6 +78,12 @@ namespace MiniSQLite.Controls
                     button.Top,
                     button.Left,
                     button.Bottom);
+                graphics.DrawRectangle(
+                    border,
+                    0,
+                    0,
+                    ClientSize.Width - 1,
+                    ClientSize.Height - 1);
             }
 
             int centerX = button.Left + (button.Width / 2);

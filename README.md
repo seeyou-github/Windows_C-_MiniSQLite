@@ -22,7 +22,7 @@ Phase 7：稳定性和发布，已完成。
 - Phase 4 的分页数据浏览、NULL / BLOB 显示、行号、复制和加载状态
 - Phase 5 的 Structure 结构浏览、字段类型、NULL、默认值和主键信息
 - Phase 6 的搜索框、指定列搜索、参数化查询、BOM 和特殊字符处理
-- 暗色低对比度界面，Data / Structure 标签与工具栏同高
+- 暗色低对比度界面（含滚动条、表头和下拉框），Data / Structure 标签与工具栏同高
 - 移除 About 按钮和 About 窗口
 - 全局异常处理，避免未处理异常直接导致程序退出
 - SQLite 原生依赖和 x64 运行环境检查

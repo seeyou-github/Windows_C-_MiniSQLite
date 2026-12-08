@@ -37,6 +37,43 @@ namespace MiniSQLite.Tests
                 Assert.AreEqual(toolStrip.Height, tabs.ItemSize.Height);
                 Assert.IsTrue(tabs.ItemSize.Height > 0);
                 Assert.IsFalse(ContainsToolStripItem(form, "About"));
+
+                TextBox searchBox = FindControl<TextBox>(form);
+                Assert.IsNotNull(searchBox);
+                Assert.AreEqual(BorderStyle.None, searchBox.BorderStyle);
+                Assert.IsNotNull(searchBox.Parent);
+                Assert.AreEqual(Theme.Border, searchBox.Parent.BackColor);
+            }
+        }
+
+        [STATestMethod]
+        public void DataGridView_UsesBorderlessDarkChrome()
+        {
+            using (var grid = new DataGridView())
+            {
+                Theme.ApplyDataGridView(grid);
+
+                Assert.AreEqual(BorderStyle.None, grid.BorderStyle);
+                Assert.AreEqual(
+                    DataGridViewHeaderBorderStyle.None,
+                    grid.ColumnHeadersBorderStyle);
+                Assert.AreEqual(
+                    DataGridViewHeaderBorderStyle.None,
+                    grid.RowHeadersBorderStyle);
+                Assert.AreEqual(Theme.HeaderBack, grid.ColumnHeadersDefaultCellStyle.BackColor);
+                Assert.AreEqual(Theme.Surface, grid.DefaultCellStyle.BackColor);
+            }
+        }
+
+        [STATestMethod]
+        public void TextBox_UsesBorderlessStyleForCustomHost()
+        {
+            using (var box = new TextBox())
+            {
+                Theme.ApplyTextBox(box);
+
+                Assert.AreEqual(BorderStyle.None, box.BorderStyle);
+                Assert.AreEqual(Theme.SurfaceAlt, box.BackColor);
             }
         }
 

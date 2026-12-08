@@ -14,6 +14,8 @@ namespace MiniSQLite
         [STAThread]
         private static int Main(string[] args)
         {
+            DarkModeHelper.EnableDarkMode();
+
             if (args != null && args.Length > 0 &&
                 string.Equals(args[0], SelfTestArgument, StringComparison.OrdinalIgnoreCase))
             {

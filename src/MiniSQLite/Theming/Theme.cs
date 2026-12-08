@@ -58,7 +58,9 @@ namespace MiniSQLite.Theming
 
             grid.BackgroundColor = WindowBack;
             grid.GridColor = GridLine;
-            grid.BorderStyle = BorderStyle.FixedSingle;
+            grid.BorderStyle = BorderStyle.None;
+            grid.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+            grid.RowHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
             grid.EnableHeadersVisualStyles = false;
 
             grid.ColumnHeadersDefaultCellStyle.BackColor = HeaderBack;
@@ -99,7 +101,7 @@ namespace MiniSQLite.Theming
 
             box.BackColor = SurfaceAlt;
             box.ForeColor = Text;
-            box.BorderStyle = BorderStyle.FixedSingle;
+            box.BorderStyle = BorderStyle.None;
         }
 
         public static void ApplyComboBox(ComboBox combo)
