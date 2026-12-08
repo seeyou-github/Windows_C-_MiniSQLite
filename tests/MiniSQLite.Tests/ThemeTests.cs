@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows.Forms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using MiniSQLite.Controls;
@@ -47,6 +48,34 @@ namespace MiniSQLite.Tests
                 Assert.IsNotNull(searchBox);
                 Assert.IsInstanceOfType(searchBox, typeof(DarkTextBox));
                 Assert.AreEqual(BorderStyle.None, searchBox.BorderStyle);
+            }
+        }
+
+        [STATestMethod]
+        public void MainForm_SearchAndPagerControlsMatchComboBoxHeight()
+        {
+            using (var form = new MainForm())
+            {
+                var controls = new List<Control>();
+                CollectControls(form, controls);
+
+                List<DarkComboBox> combos = controls.OfType<DarkComboBox>().ToList();
+                Assert.AreEqual(2, combos.Count);
+
+                foreach (DarkComboBox combo in combos)
+                {
+                    foreach (Control sibling in combo.Parent.Controls)
+                    {
+                        if (sibling is Label || sibling is TextBox ||
+                            sibling is Button || sibling is ComboBox)
+                        {
+                            Assert.AreEqual(
+                                combo.Height,
+                                sibling.Height,
+                                sibling.Text + " height should match " + combo.Text);
+                        }
+                    }
+                }
             }
         }
 
@@ -106,6 +135,15 @@ namespace MiniSQLite.Tests
 
                 Assert.AreEqual(BorderStyle.None, box.BorderStyle);
                 Assert.AreEqual(Theme.SurfaceAlt, box.BackColor);
+            }
+        }
+
+        private static void CollectControls(Control parent, ICollection<Control> controls)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                controls.Add(child);
+                CollectControls(child, controls);
             }
         }
 

@@ -351,13 +351,14 @@ namespace MiniSQLite.Forms
                 AutoSize = true,
                 ForeColor = Theme.TextMuted,
                 BackColor = Theme.WindowBack,
-                Margin = new Padding(0, 6, 6, 0)
+                TextAlign = ContentAlignment.MiddleLeft,
+                Margin = new Padding(0, 0, 6, 0)
             };
 
             _searchBox = new DarkTextBox
             {
                 Width = 220,
-                Margin = new Padding(0, 3, 6, 0),
+                Margin = new Padding(0, 0, 6, 0),
                 ReadOnly = true,
                 TabStop = false,
                 AccessibleName = "Search keyword"
@@ -373,13 +374,14 @@ namespace MiniSQLite.Forms
                 AutoSize = true,
                 ForeColor = Theme.TextMuted,
                 BackColor = Theme.WindowBack,
-                Margin = new Padding(0, 6, 6, 0)
+                TextAlign = ContentAlignment.MiddleLeft,
+                Margin = new Padding(0, 0, 6, 0)
             };
 
             _searchColumnCombo = new DarkComboBox
             {
                 Width = 150,
-                Margin = new Padding(0, 3, 6, 0),
+                Margin = new Padding(0, 0, 6, 0),
                 ForeColor = Theme.TextMuted,
                 AccessibleName = "Search column"
             };
@@ -401,6 +403,14 @@ namespace MiniSQLite.Forms
                 Margin = Padding.Empty
             };
             _clearSearchButton.Click += ClearSearchButton_Click;
+
+            int controlHeight = _searchColumnCombo.Height;
+            SetUniformHeight(label, controlHeight);
+            SetUniformHeight(_searchBox, controlHeight);
+            SetUniformHeight(inLabel, controlHeight);
+            SetUniformHeight(_searchColumnCombo, controlHeight);
+            SetUniformHeight(_searchButton, controlHeight);
+            SetUniformHeight(_clearSearchButton, controlHeight);
 
             panel.Controls.Add(label);
             panel.Controls.Add(_searchBox);
@@ -493,7 +503,7 @@ namespace MiniSQLite.Forms
                 BackColor = Theme.WindowBack,
                 TextAlign = ContentAlignment.MiddleCenter,
                 MinimumSize = new Size(90, 0),
-                Margin = new Padding(8, 8, 8, 0)
+                Margin = new Padding(8, 0, 8, 0)
             };
 
             var pageSizeLabel = new Label
@@ -502,13 +512,14 @@ namespace MiniSQLite.Forms
                 AutoSize = true,
                 ForeColor = Theme.TextMuted,
                 BackColor = Theme.WindowBack,
-                Margin = new Padding(16, 8, 6, 0)
+                TextAlign = ContentAlignment.MiddleLeft,
+                Margin = new Padding(16, 0, 6, 0)
             };
 
             _pageSizeCombo = new DarkComboBox
             {
                 Width = 76,
-                Margin = new Padding(0, 4, 0, 0),
+                Margin = Padding.Empty,
                 ForeColor = Theme.TextMuted
             };
             _pageSizeCombo.Items.AddRange(new object[] { 100, 200, 500, 1000 });
@@ -527,8 +538,18 @@ namespace MiniSQLite.Forms
                 ForeColor = Theme.TextMuted,
                 BackColor = Theme.WindowBack,
                 TextAlign = ContentAlignment.MiddleRight,
-                Margin = new Padding(0, 8, 0, 0)
+                Margin = Padding.Empty
             };
+
+            int controlHeight = _pageSizeCombo.Height;
+            SetUniformHeight(_firstPageButton, controlHeight);
+            SetUniformHeight(_previousPageButton, controlHeight);
+            SetUniformHeight(_pageLabel, controlHeight);
+            SetUniformHeight(_nextPageButton, controlHeight);
+            SetUniformHeight(_lastPageButton, controlHeight);
+            SetUniformHeight(pageSizeLabel, controlHeight);
+            SetUniformHeight(_pageSizeCombo, controlHeight);
+            SetUniformHeight(_recordCountLabel, controlHeight);
 
             left.Controls.Add(_firstPageButton);
             left.Controls.Add(_previousPageButton);
@@ -551,6 +572,17 @@ namespace MiniSQLite.Forms
                 Enabled = false,
                 Margin = new Padding(0, 0, 4, 0)
             };
+        }
+
+        private static void SetUniformHeight(Control control, int height)
+        {
+            int minWidth = control.MinimumSize.Width;
+            int maxWidth = control.MaximumSize.Width == 0
+                ? int.MaxValue
+                : control.MaximumSize.Width;
+            control.MinimumSize = new Size(minWidth, height);
+            control.MaximumSize = new Size(maxWidth, height);
+            control.Height = height;
         }
 
         private async void OpenButton_Click(object sender, EventArgs e)
