@@ -23,3 +23,6 @@ packages/
 # Editors
 .idea/
 .vscode/
+
+# WorkBuddy workspace data
+.workbuddy-ai/
