@@ -467,6 +467,7 @@ namespace MiniSQLite.Forms
             _dataGrid.RowPostPaint += DataGrid_RowPostPaint;
             _dataGrid.KeyDown += DataGrid_KeyDown;
             _dataGrid.CellMouseDown += DataGrid_CellMouseDown;
+            _dataGrid.CellDoubleClick += DataGrid_CellDoubleClick;
 
             _dataGridMenu = new ContextMenuStrip
             {
@@ -1358,6 +1359,28 @@ namespace MiniSQLite.Forms
             if (e.Button == MouseButtons.Right && e.RowIndex >= 0 && e.ColumnIndex >= 0)
             {
                 _dataGrid.CurrentCell = _dataGrid.Rows[e.RowIndex].Cells[e.ColumnIndex];
+            }
+        }
+
+        private void DataGrid_CellDoubleClick(object sender, DataGridViewCellEventArgs e)
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 || _isBusy || !_databaseService.IsOpen)
+            {
+                return;
+            }
+
+            DataGridViewCell cell = _dataGrid.Rows[e.RowIndex].Cells[e.ColumnIndex];
+            object value = cell.Value;
+            bool isNull = value == null || value == DBNull.Value;
+            string content = isNull
+                ? string.Empty
+                : Convert.ToString(value, CultureInfo.CurrentCulture);
+            string columnName = _dataGrid.Columns[e.ColumnIndex].HeaderText;
+            long rowNumber = _currentPage * GetPageSize() + e.RowIndex + 1;
+
+            using (var form = new CellContentForm(columnName, rowNumber, content, isNull))
+            {
+                form.ShowDialog(this);
             }
         }
 

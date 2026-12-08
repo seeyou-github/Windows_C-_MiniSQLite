@@ -90,6 +90,31 @@ namespace MiniSQLite.Tests
         }
 
         [STATestMethod]
+        public void CellContentForm_ShowsFullContentWithScrolling()
+        {
+            string content = new string('x', 5000);
+
+            using (var form = new CellContentForm("data", 7, content, false))
+            {
+                Assert.AreEqual("Cell Content - data", form.Text);
+
+                TextBox box = FindControl<TextBox>(form);
+                Assert.IsNotNull(box);
+                Assert.AreEqual(content, box.Text);
+                Assert.IsTrue(box.Multiline);
+                Assert.IsTrue(box.ReadOnly);
+                Assert.AreEqual(ScrollBars.Both, box.ScrollBars);
+            }
+
+            using (var form = new CellContentForm("note", 1, string.Empty, true))
+            {
+                TextBox box = FindControl<TextBox>(form);
+                Assert.IsNotNull(box);
+                Assert.AreEqual("(NULL)", box.Text);
+            }
+        }
+
+        [STATestMethod]
         public void StructureForm_BindsTableStructure()
         {
             var columns = new List<ColumnInfo>
