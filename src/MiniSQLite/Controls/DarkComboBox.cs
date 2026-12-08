@@ -12,6 +12,8 @@ namespace MiniSQLite.Controls
         private const int WmPaint = 0x000F;
         private const int WmEraseBkgnd = 0x0002;
         private const int WmPrintClient = 0x0318;
+        private const int WmCtlColorListBox = 0x0132;
+        private const int WmCtlColorEdit = 0x0133;
         private const int GwlStyle = -16;
         private const int GwlExStyle = -20;
         private const int WsBorder = 0x00800000;
@@ -22,6 +24,8 @@ namespace MiniSQLite.Controls
         private const uint SwpNomove = 0x0002;
         private const uint SwpNozorder = 0x0004;
         private const uint SwpFramechanged = 0x0020;
+
+        private IntPtr _listBackgroundBrush;
 
         public DarkComboBox()
         {
@@ -134,6 +138,23 @@ namespace MiniSQLite.Controls
                 return;
             }
 
+            if (m.Msg == WmCtlColorListBox || m.Msg == WmCtlColorEdit)
+            {
+                // The native drop-down list asks its parent for a background brush
+                // before painting. Without this it uses COLOR_WINDOW, which shows up
+                // as a white band below the last item while the list opens.
+                IntPtr brush = GetListBackgroundBrush();
+                if (brush != IntPtr.Zero)
+                {
+                    SetBkColor(m.WParam, ToColorRef(Theme.SurfaceAlt));
+                    SetTextColor(
+                        m.WParam,
+                        ToColorRef(Enabled ? Theme.Text : Theme.TextDisabled));
+                    m.Result = brush;
+                    return;
+                }
+            }
+
             if (m.Msg == WmPrintClient && m.WParam != IntPtr.Zero)
             {
                 using (Graphics graphics = Graphics.FromHdc(m.WParam))
@@ -146,6 +167,32 @@ namespace MiniSQLite.Controls
             }
 
             base.WndProc(ref m);
+        }
+
+        private IntPtr GetListBackgroundBrush()
+        {
+            if (_listBackgroundBrush == IntPtr.Zero)
+            {
+                _listBackgroundBrush = CreateSolidBrush(ToColorRef(Theme.SurfaceAlt));
+            }
+
+            return _listBackgroundBrush;
+        }
+
+        private static uint ToColorRef(Color color)
+        {
+            return (uint)(color.R | (color.G << 8) | (color.B << 16));
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+
+            if (_listBackgroundBrush != IntPtr.Zero)
+            {
+                DeleteObject(_listBackgroundBrush);
+                _listBackgroundBrush = IntPtr.Zero;
+            }
         }
 
         private void PaintClientArea()
@@ -321,6 +368,18 @@ namespace MiniSQLite.Controls
 
         [DllImport("user32.dll")]
         private static extern bool EndPaint(IntPtr hWnd, ref PaintStruct paintStruct);
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateSolidBrush(uint colorRef);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr handle);
+
+        [DllImport("gdi32.dll")]
+        private static extern uint SetBkColor(IntPtr hdc, uint colorRef);
+
+        [DllImport("gdi32.dll")]
+        private static extern uint SetTextColor(IntPtr hdc, uint colorRef);
 
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
         private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
