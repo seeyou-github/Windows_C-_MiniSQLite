@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using MiniSQLite.Helpers;
 using MiniSQLite.Theming;
@@ -9,6 +10,15 @@ namespace MiniSQLite.Controls
     public class DarkComboBox : ComboBox
     {
         private const int WmPaint = 0x000F;
+        private const int WmEraseBkgnd = 0x0002;
+        private const int GwlStyle = -16;
+        private const int GwlExStyle = -20;
+        private const int WsBorder = 0x00800000;
+        private const int WsExClientEdge = 0x00000200;
+        private const uint SwpNosize = 0x0001;
+        private const uint SwpNomove = 0x0002;
+        private const uint SwpNozorder = 0x0004;
+        private const uint SwpFramechanged = 0x0020;
 
         public DarkComboBox()
         {
@@ -18,6 +28,45 @@ namespace MiniSQLite.Controls
             BackColor = Theme.SurfaceAlt;
             ForeColor = Theme.Text;
             ItemHeight = 20;
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+
+            int style = GetWindowLong(Handle, GwlStyle);
+            if ((style & WsBorder) != 0)
+            {
+                SetWindowLong(Handle, GwlStyle, style & ~WsBorder);
+            }
+
+            int exStyle = GetWindowLong(Handle, GwlExStyle);
+            if ((exStyle & WsExClientEdge) != 0)
+            {
+                SetWindowLong(Handle, GwlExStyle, exStyle & ~WsExClientEdge);
+            }
+
+            SetWindowPos(
+                Handle,
+                IntPtr.Zero,
+                0,
+                0,
+                0,
+                0,
+                SwpNosize | SwpNomove | SwpNozorder | SwpFramechanged);
+            Invalidate();
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            base.OnMouseEnter(e);
+            Invalidate();
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            Invalidate();
         }
 
         protected override void OnFontChanged(EventArgs e)
@@ -32,6 +81,18 @@ namespace MiniSQLite.Controls
             Invalidate();
         }
 
+        protected override void OnGotFocus(EventArgs e)
+        {
+            base.OnGotFocus(e);
+            Invalidate();
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            base.OnLostFocus(e);
+            Invalidate();
+        }
+
         protected override void OnDropDown(EventArgs e)
         {
             base.OnDropDown(e);
@@ -40,6 +101,12 @@ namespace MiniSQLite.Controls
 
         protected override void WndProc(ref Message m)
         {
+            if (m.Msg == WmEraseBkgnd)
+            {
+                m.Result = (IntPtr)1;
+                return;
+            }
+
             base.WndProc(ref m);
 
             if (m.Msg == WmPaint)
@@ -136,5 +203,21 @@ namespace MiniSQLite.Controls
                 TextFormatFlags.VerticalCenter |
                 TextFormatFlags.EndEllipsis);
         }
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+        private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+        private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(
+            IntPtr hWnd,
+            IntPtr hWndInsertAfter,
+            int x,
+            int y,
+            int cx,
+            int cy,
+            uint uFlags);
     }
 }
