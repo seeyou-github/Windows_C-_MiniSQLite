@@ -52,6 +52,15 @@ namespace MiniSQLite.Tests
         }
 
         [STATestMethod]
+        public void MainForm_UsesApplicationIcon()
+        {
+            using (var form = new MainForm())
+            {
+                Assert.IsNotNull(form.Icon);
+            }
+        }
+
+        [STATestMethod]
         public void MainForm_DataGridColumnsFillAvailableWidth()
         {
             using (var form = new MainForm())

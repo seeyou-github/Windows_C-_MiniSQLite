@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using MiniSQLite.Helpers;
 using MiniSQLite.Theming;
 
 namespace MiniSQLite.Forms
@@ -28,6 +29,12 @@ namespace MiniSQLite.Forms
                 ControlStyles.OptimizedDoubleBuffer,
                 true);
             BackColor = Theme.WindowBack;
+
+            Icon applicationIcon = IconFactory.CreateApplicationIcon();
+            if (applicationIcon != null)
+            {
+                Icon = applicationIcon;
+            }
         }
 
         protected override CreateParams CreateParams

@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using System.IO;
 using MiniSQLite.Theming;
 
 namespace MiniSQLite.Helpers
@@ -12,6 +13,15 @@ namespace MiniSQLite.Helpers
         private const int RenderScale = 4;
         private static readonly Color FolderFill = Color.FromArgb(120, 102, 70);
         private static readonly Color TableHeaderFill = Color.FromArgb(60, 76, 92);
+
+        public static Icon CreateApplicationIcon()
+        {
+            using (Stream stream = typeof(IconFactory).Assembly.GetManifestResourceStream(
+                "MiniSQLite.app.ico"))
+            {
+                return stream == null ? null : new Icon(stream);
+            }
+        }
 
         public static Image CreateOpenIcon()
         {

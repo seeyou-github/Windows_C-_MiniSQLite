@@ -16,6 +16,7 @@
     <Product>MiniSQLite</Product>
     <Description>Lightweight read-only SQLite database viewer for Windows.</Description>
     <Copyright>Copyright (c) 2026 MiniSQLite</Copyright>
+    <ApplicationIcon>..\res\icon.ico</ApplicationIcon>
     <Deterministic>true</Deterministic>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
@@ -27,6 +28,10 @@
 
   <ItemGroup>
     <Reference Include="System.Configuration" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\res\icon.ico" LogicalName="MiniSQLite.app.ico" />
   </ItemGroup>
 
 </Project>
