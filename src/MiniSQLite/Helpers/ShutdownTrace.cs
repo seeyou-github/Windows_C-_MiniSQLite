@@ -47,30 +47,5 @@ namespace MiniSQLite.Helpers
             {
             }
         }
-
-        /// <summary>
-        /// Writes a separate marker file so that a missing log line caused by a failed
-        /// append can be told apart from code that never ran.
-        /// </summary>
-        public static void WriteMarker(string name)
-        {
-            if (!Enabled)
-            {
-                return;
-            }
-
-            try
-            {
-                File.WriteAllText(
-                    Path.Combine(Path.GetTempPath(), "MiniSQLite-" + name + ".marker"),
-                    DateTime.Now.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture));
-            }
-            catch (IOException)
-            {
-            }
-            catch (UnauthorizedAccessException)
-            {
-            }
-        }
     }
 }
