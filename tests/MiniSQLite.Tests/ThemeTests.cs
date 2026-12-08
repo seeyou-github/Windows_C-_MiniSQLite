@@ -52,6 +52,16 @@ namespace MiniSQLite.Tests
         }
 
         [STATestMethod]
+        public void MainForm_WindowSizeRespectsMinimum()
+        {
+            using (var form = new MainForm())
+            {
+                Assert.IsTrue(form.ClientSize.Width >= form.MinimumSize.Width);
+                Assert.IsTrue(form.ClientSize.Height >= form.MinimumSize.Height);
+            }
+        }
+
+        [STATestMethod]
         public void MainForm_SearchAndPagerControlsMatchComboBoxHeight()
         {
             using (var form = new MainForm())

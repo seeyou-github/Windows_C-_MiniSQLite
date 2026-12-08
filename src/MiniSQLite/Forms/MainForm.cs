@@ -137,8 +137,28 @@ namespace MiniSQLite.Forms
 
             Text = "MiniSQLite";
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(1180, 720);
             MinimumSize = new Size(900, 560);
+
+            Size configuredSize = AppSettings.GetWindowSize(new Size(1180, 720));
+            int width = Math.Max(MinimumSize.Width, configuredSize.Width);
+            int height = Math.Max(MinimumSize.Height, configuredSize.Height);
+            Rectangle workingArea = Screen.PrimaryScreen == null
+                ? Rectangle.Empty
+                : Screen.PrimaryScreen.WorkingArea;
+            if (!workingArea.IsEmpty)
+            {
+                if (workingArea.Width >= MinimumSize.Width)
+                {
+                    width = Math.Min(width, workingArea.Width);
+                }
+
+                if (workingArea.Height >= MinimumSize.Height)
+                {
+                    height = Math.Min(height, workingArea.Height);
+                }
+            }
+
+            ClientSize = new Size(width, height);
             Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;

@@ -72,6 +72,29 @@ x64\SQLite.Interop.dll
 9. 右键单元格可复制当前单元格或整行；也可以使用 Ctrl+C 复制选中单元格。
 10. 点击 `Refresh` 重新读取数据库对象，点击 `Close` 关闭当前数据库。
 
+## 配置
+
+`MiniSQLite.exe.config` 的 `<appSettings>` 中支持以下可选设置：
+
+| 键 | 示例 | 说明 |
+| --- | --- | --- |
+| `BackgroundColor` | `#1E1E1E` 或 `30,30,30` | 主背景色，支持 `#RRGGBB`、`R,G,B` 和 .NET 颜色名 |
+| `TextColor` | `#A8A8A8` | 主文字色，格式同上 |
+| `WindowSize` | `1180,720` | 初始窗口客户区大小，单位像素 |
+| `WindowWidth` / `WindowHeight` | `1180` / `720` | 分别指定宽高，同时存在时优先于 `WindowSize` |
+
+未配置时保持默认暗色主题和默认窗口大小。设置背景色或文字色后，其余界面颜色会按基础色自动派生。窗口尺寸不会小于 `900x560`，也不会超过主屏幕工作区。
+
+示例：
+
+```xml
+<appSettings>
+  <add key="BackgroundColor" value="#1E1E1E" />
+  <add key="TextColor" value="#A8A8A8" />
+  <add key="WindowSize" value="1280,800" />
+</appSettings>
+```
+
 ## 自检
 
 在解压目录中运行：

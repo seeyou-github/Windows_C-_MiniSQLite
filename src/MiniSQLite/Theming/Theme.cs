@@ -1,23 +1,68 @@
+using System;
 using System.Drawing;
 using System.Windows.Forms;
+using MiniSQLite.Helpers;
 
 namespace MiniSQLite.Theming
 {
     public static class Theme
     {
-        public static readonly Color WindowBack = Color.FromArgb(30, 30, 30);
-        public static readonly Color Surface = Color.FromArgb(37, 37, 38);
-        public static readonly Color SurfaceAlt = Color.FromArgb(43, 43, 44);
-        public static readonly Color SurfaceHover = Color.FromArgb(50, 50, 52);
-        public static readonly Color Border = Color.FromArgb(58, 58, 60);
-        public static readonly Color Text = Color.FromArgb(168, 168, 168);
-        public static readonly Color TextMuted = Color.FromArgb(126, 126, 126);
-        public static readonly Color TextDisabled = Color.FromArgb(92, 92, 92);
-        public static readonly Color SelectionBack = Color.FromArgb(46, 62, 80);
-        public static readonly Color SelectionText = Color.FromArgb(198, 198, 198);
+        private static readonly Color DefaultWindowBack = Color.FromArgb(30, 30, 30);
+        private static readonly Color DefaultText = Color.FromArgb(168, 168, 168);
+
+        public static readonly Color WindowBack =
+            AppSettings.GetColor("BackgroundColor", DefaultWindowBack);
+        public static readonly Color Text =
+            AppSettings.GetColor("TextColor", DefaultText);
+
+        private static readonly bool HasCustomColors =
+            WindowBack != DefaultWindowBack || Text != DefaultText;
+
+        public static readonly Color Surface = HasCustomColors
+            ? Blend(WindowBack, Color.White, 0.028)
+            : Color.FromArgb(37, 37, 38);
+        public static readonly Color SurfaceAlt = HasCustomColors
+            ? Blend(WindowBack, Color.White, 0.051)
+            : Color.FromArgb(43, 43, 44);
+        public static readonly Color SurfaceHover = HasCustomColors
+            ? Blend(WindowBack, Color.White, 0.078)
+            : Color.FromArgb(50, 50, 52);
+        public static readonly Color Border = HasCustomColors
+            ? Blend(WindowBack, Color.White, 0.11)
+            : Color.FromArgb(58, 58, 60);
+        public static readonly Color TextMuted = HasCustomColors
+            ? Blend(Text, WindowBack, 0.30)
+            : Color.FromArgb(126, 126, 126);
+        public static readonly Color TextDisabled = HasCustomColors
+            ? Blend(Text, WindowBack, 0.55)
+            : Color.FromArgb(92, 92, 92);
+        public static readonly Color SelectionBack = HasCustomColors
+            ? Blend(WindowBack, Color.FromArgb(74, 111, 148), 0.40)
+            : Color.FromArgb(46, 62, 80);
+        public static readonly Color SelectionText = HasCustomColors
+            ? Blend(Text, Color.White, 0.35)
+            : Color.FromArgb(198, 198, 198);
         public static readonly Color Accent = Color.FromArgb(74, 111, 148);
-        public static readonly Color GridLine = Color.FromArgb(48, 48, 50);
-        public static readonly Color HeaderBack = Color.FromArgb(40, 40, 42);
+        public static readonly Color GridLine = HasCustomColors
+            ? Blend(WindowBack, Color.White, 0.07)
+            : Color.FromArgb(48, 48, 50);
+        public static readonly Color HeaderBack = HasCustomColors
+            ? Blend(WindowBack, Color.White, 0.04)
+            : Color.FromArgb(40, 40, 42);
+
+        private static Color Blend(Color from, Color to, double weight)
+        {
+            return Color.FromArgb(
+                Clamp(from.R + ((to.R - from.R) * weight)),
+                Clamp(from.G + ((to.G - from.G) * weight)),
+                Clamp(from.B + ((to.B - from.B) * weight)));
+        }
+
+        private static int Clamp(double value)
+        {
+            int component = (int)Math.Round(value, MidpointRounding.AwayFromZero);
+            return Math.Max(0, Math.Min(255, component));
+        }
 
         public static ToolStripRenderer CreateToolStripRenderer()
         {
