@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+    tags:
+      - "v*"
   workflow_dispatch:
 
 permissions:
@@ -12,6 +14,7 @@ permissions:
 env:
   CONFIGURATION: Release
   PLATFORM: x64
+  APP_VERSION: 1.0.0
 
 jobs:
   build:
@@ -47,7 +50,7 @@ jobs:
           retention-days: 1
           if-no-files-found: ignore
 
-      - name: Create release package
+      - name: Create and verify release package
         shell: pwsh
         run: |
           $exe = Get-ChildItem -Path "src\MiniSQLite\bin" -Recurse -Filter "MiniSQLite.exe" -File |
@@ -61,21 +64,11 @@ jobs:
           $outputDir = $exe.Directory.FullName
           Write-Host "Using build output: $outputDir"
 
-          $stage = Join-Path $env:RUNNER_TEMP "MiniSQLite-win-x64"
+          $stage = Join-Path $env:RUNNER_TEMP "MiniSQLite-v$env:APP_VERSION-win-x64"
           if (Test-Path $stage) {
               Remove-Item $stage -Recurse -Force
           }
           New-Item -ItemType Directory -Path $stage -Force | Out-Null
-          Copy-Item -Path (Join-Path $outputDir "*") -Destination $stage -Recurse -Force
-
-          $x86 = Join-Path $stage "x86"
-          if (Test-Path $x86) {
-              Remove-Item $x86 -Recurse -Force
-          }
-
-          Get-ChildItem -Path $stage -Recurse -File |
-              Where-Object { $_.Extension -in ".pdb", ".xml" } |
-              Remove-Item -Force
 
           $required = @(
               "MiniSQLite.exe",
@@ -84,22 +77,147 @@ jobs:
               "x64\SQLite.Interop.dll"
           )
           foreach ($item in $required) {
-              if (-not (Test-Path (Join-Path $stage $item))) {
-                  throw "Required file is missing from the package: $item"
+              $source = Join-Path $outputDir $item
+              if (-not (Test-Path $source)) {
+                  throw "Required build output is missing: $item"
+              }
+
+              $destination = Join-Path $stage $item
+              $destinationDirectory = Split-Path $destination -Parent
+              if (-not (Test-Path $destinationDirectory)) {
+                  New-Item -ItemType Directory -Path $destinationDirectory -Force | Out-Null
+              }
+
+              Copy-Item -Path $source -Destination $destination -Force
+          }
+
+          $files = Get-ChildItem -Path $stage -Recurse -File |
+              ForEach-Object { $_.FullName.Substring($stage.Length + 1) }
+          $extra = @($files | Where-Object { $_ -notin $required })
+          if ($extra.Count -gt 0) {
+              throw "Unexpected files in the release package: $($extra -join ', ')"
+          }
+
+          function Get-PeMachine([string]$path) {
+              $stream = [System.IO.File]::OpenRead($path)
+              try {
+                  $reader = New-Object System.IO.BinaryReader($stream)
+                  $stream.Position = 0x3C
+                  $peOffset = $reader.ReadInt32()
+                  if ($peOffset -le 0 -or $peOffset -ge ($stream.Length - 6)) {
+                      throw "Invalid PE header offset: $path"
+                  }
+                  $stream.Position = $peOffset
+                  if ($reader.ReadUInt32() -ne 0x00004550) {
+                      throw "Invalid PE signature: $path"
+                  }
+                  return $reader.ReadUInt16()
+              }
+              finally {
+                  $stream.Dispose()
               }
           }
 
-          $zip = Join-Path $env:GITHUB_WORKSPACE "MiniSQLite-win-x64.zip"
+          foreach ($file in @("MiniSQLite.exe", "x64\SQLite.Interop.dll")) {
+              $machine = Get-PeMachine (Join-Path $stage $file)
+              if ($machine -ne 0x8664) {
+                  throw ("Not an x64 binary: {0} (machine 0x{1:X4})" -f $file, $machine)
+              }
+              Write-Host ("x64 verified: {0} (machine 0x{1:X4})" -f $file, $machine)
+          }
+
+          $configPath = Join-Path $stage "MiniSQLite.exe.config"
+          $config = Get-Content -Path $configPath -Raw
+          if ($config -notmatch "\.NETFramework,Version=v4\.8") {
+              throw "MiniSQLite.exe.config does not target .NET Framework 4.8."
+          }
+          if ($config.Contains($env:GITHUB_WORKSPACE)) {
+              throw "The release package contains an absolute build path."
+          }
+
+          $selfTestLog = Join-Path $stage "self-test.log"
+          $process = Start-Process -FilePath (Join-Path $stage "MiniSQLite.exe") `
+              -ArgumentList "--self-test" -WorkingDirectory $stage -Wait -PassThru
+          if (Test-Path $selfTestLog) {
+              Get-Content -Path $selfTestLog | ForEach-Object { Write-Host $_ }
+          }
+          if ($process.ExitCode -ne 0) {
+              throw "Packaged self-test failed with exit code $($process.ExitCode)."
+          }
+          Remove-Item -Path $selfTestLog -Force -ErrorAction SilentlyContinue
+
+          $filesAfterSelfTest = Get-ChildItem -Path $stage -Recurse -File |
+              ForEach-Object { $_.FullName.Substring($stage.Length + 1) }
+          $extraAfterSelfTest = @($filesAfterSelfTest | Where-Object { $_ -notin $required })
+          if ($extraAfterSelfTest.Count -gt 0) {
+              throw "Unexpected files after self-test: $($extraAfterSelfTest -join ', ')"
+          }
+
+          $zipName = "MiniSQLite-v$env:APP_VERSION-win-x64.zip"
+          $zip = Join-Path $env:GITHUB_WORKSPACE $zipName
           if (Test-Path $zip) {
               Remove-Item $zip -Force
           }
           Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -CompressionLevel Optimal
+
+          $hash = (Get-FileHash -Path $zip -Algorithm SHA256).Hash
           Write-Host "Created $zip"
+          Write-Host "SHA-256: $hash"
+
+          $summary = "### Release package`n" +
+              "- File: $zipName`n" +
+              "- SHA-256: $hash"
+          $summary | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
 
       - name: Upload package
         uses: actions/upload-artifact@v7
         with:
-          name: MiniSQLite-win-x64
-          path: MiniSQLite-win-x64.zip
+          name: MiniSQLite-v${{ env.APP_VERSION }}-win-x64
+          path: MiniSQLite-v${{ env.APP_VERSION }}-win-x64.zip
           retention-days: 1
           if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Validate release tag
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_NAME -ne "v$env:APP_VERSION") {
+              throw "Tag $env:GITHUB_REF_NAME does not match APP_VERSION $env:APP_VERSION."
+          }
+
+      - name: Download package
+        uses: actions/download-artifact@v7
+        with:
+          name: MiniSQLite-v${{ env.APP_VERSION }}-win-x64
+          path: release
+
+      - name: Create GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = Join-Path "release" "MiniSQLite-v$env:APP_VERSION-win-x64.zip"
+          if (-not (Test-Path $zip)) {
+              throw "The release package was not found."
+          }
+
+          gh release create "$env:GITHUB_REF_NAME" $zip `
+              --title "MiniSQLite v$env:APP_VERSION" `
+              --notes-file RELEASE_NOTES.md
+          if ($LASTEXITCODE -ne 0) {
+              gh release upload "$env:GITHUB_REF_NAME" $zip --clobber
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Could not create or update the GitHub Release."
+              }
+          }

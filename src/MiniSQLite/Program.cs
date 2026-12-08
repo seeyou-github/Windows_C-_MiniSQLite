@@ -1,17 +1,61 @@
 using System;
+using System.Threading;
 using System.Windows.Forms;
 using MiniSQLite.Forms;
+using MiniSQLite.Helpers;
+using MiniSQLite.Services;
 
 namespace MiniSQLite
 {
     internal static class Program
     {
+        private const string SelfTestArgument = "--self-test";
+
         [STAThread]
-        private static void Main()
+        private static int Main(string[] args)
         {
+            if (args != null && args.Length > 0 &&
+                string.Equals(args[0], SelfTestArgument, StringComparison.OrdinalIgnoreCase))
+            {
+                return SelfTestRunner.Run();
+            }
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainForm());
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += Application_ThreadException;
+            AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
+
+            try
+            {
+                Application.Run(new MainForm());
+                return 0;
+            }
+            catch (Exception exception)
+            {
+                ShowUnexpectedError(exception);
+                return 1;
+            }
+        }
+
+        private static void Application_ThreadException(object sender, ThreadExceptionEventArgs e)
+        {
+            ShowUnexpectedError(e.Exception);
+        }
+
+        private static void CurrentDomain_UnhandledException(object sender, UnhandledExceptionEventArgs e)
+        {
+            ShowUnexpectedError(e.ExceptionObject as Exception);
+        }
+
+        private static void ShowUnexpectedError(Exception exception)
+        {
+            MessageBox.Show(
+                "MiniSQLite encountered an unexpected error.\r\n\r\n" +
+                DatabaseErrorHelper.GetFriendlyMessage(exception),
+                "MiniSQLite",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
         }
     }
 }

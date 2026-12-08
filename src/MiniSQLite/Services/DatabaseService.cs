@@ -41,10 +41,10 @@ namespace MiniSQLite.Services
 
             lock (_syncRoot)
             {
-                CloseCore();
+                StartupDiagnostics.VerifyRuntime();
                 EnsureFileExists(fullPath);
 
-                SQLiteConnection connection = null;
+                SQLiteConnection newConnection = null;
                 try
                 {
                     var builder = new SQLiteConnectionStringBuilder
@@ -54,26 +54,32 @@ namespace MiniSQLite.Services
                         ReadOnly = true,
                         FailIfMissing = true,
                         Pooling = false,
-                        DefaultTimeout = 10
+                        DefaultTimeout = 10,
+                        BusyTimeout = 3000
                     };
 
-                    connection = new SQLiteConnection(builder.ConnectionString);
-                    connection.Open();
-                    ConfigureReadOnlyConnection(connection);
-                    ValidateDatabase(connection);
+                    newConnection = new SQLiteConnection(builder.ConnectionString);
+                    newConnection.Open();
+                    ConfigureReadOnlyConnection(newConnection);
+                    ValidateDatabase(newConnection);
 
-                    _connection = connection;
+                    SQLiteConnection previousConnection = _connection;
+                    _connection = newConnection;
                     DatabasePath = fullPath;
+                    newConnection = null;
+
+                    if (previousConnection != null)
+                    {
+                        previousConnection.Dispose();
+                    }
                 }
                 catch
                 {
-                    if (connection != null)
+                    if (newConnection != null)
                     {
-                        connection.Dispose();
+                        newConnection.Dispose();
                     }
 
-                    _connection = null;
-                    DatabasePath = null;
                     throw;
                 }
             }
@@ -89,7 +95,6 @@ namespace MiniSQLite.Services
                     throw new InvalidOperationException("No database is currently open.");
                 }
 
-                CloseCore();
                 Open(path);
             }
         }

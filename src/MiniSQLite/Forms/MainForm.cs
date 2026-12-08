@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Data;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
@@ -90,6 +91,7 @@ namespace MiniSQLite.Forms
         {
             if (disposing)
             {
+                ReleaseDataGridDataSource();
                 _databaseService.Dispose();
                 _toolbarImages.Dispose();
                 _treeImages.Dispose();
@@ -932,12 +934,28 @@ namespace MiniSQLite.Forms
         private void ClearObjectContent()
         {
             ResetSearch();
-            _dataGrid.DataSource = null;
-            _dataGrid.Columns.Clear();
+            ReleaseDataGridDataSource();
             _structureGrid.Rows.Clear();
             _currentPage = 0;
             _totalRows = 0;
             UpdatePaginationState();
+        }
+
+        private void ReleaseDataGridDataSource()
+        {
+            if (_dataGrid == null || _dataGrid.IsDisposed)
+            {
+                return;
+            }
+
+            var table = _dataGrid.DataSource as DataTable;
+            _dataGrid.DataSource = null;
+            _dataGrid.Columns.Clear();
+
+            if (table != null)
+            {
+                table.Dispose();
+            }
         }
 
         private async Task<bool> LoadPageAsync(long pageIndex)
@@ -977,6 +995,11 @@ namespace MiniSQLite.Forms
 
             if (_selectedObject != databaseObject)
             {
+                if (page != null)
+                {
+                    page.Data.Dispose();
+                }
+
                 return false;
             }
 
@@ -1148,8 +1171,7 @@ namespace MiniSQLite.Forms
 
         private void BindPage(PageResult page)
         {
-            _dataGrid.DataSource = null;
-            _dataGrid.Columns.Clear();
+            ReleaseDataGridDataSource();
             _dataGrid.AutoGenerateColumns = true;
             _dataGrid.DataSource = page.Data;
 

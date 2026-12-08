@@ -8,28 +8,53 @@ MiniSQLite 是一个轻量级、绿色免安装的 Windows SQLite 数据库只�
 - 数据库驱动：System.Data.SQLite
 - 测试框架：MSTest
 - 自动构建：GitHub Actions
+- 当前版本：v1.0.0
 
 ## 当前阶段
 
-Phase 6：搜索。
+Phase 7：稳定性和发布，已完成。
 
-已完成：
+已实现：
 
 - Phase 1 的项目基础、基础窗口和 CI 流水线
 - Phase 2 的只读数据库打开、关闭、重新加载和异常处理
 - Phase 3 的对象树、Tables / Views 列表、对象选择和刷新
 - Phase 4 的分页数据浏览、NULL / BLOB 显示、行号、复制和加载状态
 - Phase 5 的 Structure 结构浏览、字段类型、NULL、默认值和主键信息
-- 搜索框支持当前表或视图数据搜索
-- 可选择全部列或指定列搜索
-- 使用参数化查询和 `LIKE` 关键字匹配
-- 自动转义 `%`、`_`、`\`，支持中文、引号和特殊字符
-- 忽略搜索关键字开头的 UTF-8 BOM
-- BLOB 值不参与文本搜索
-- 搜索结果使用 `LIMIT` / `OFFSET` 分页，并显示过滤后的总记录数
-- Clear 清除搜索条件并恢复完整数据
+- Phase 6 的搜索框、指定列搜索、参数化查询、BOM 和特殊字符处理
+- 全局异常处理，避免未处理异常直接导致程序退出
+- SQLite 原生依赖和 x64 运行环境检查
+- 打开新数据库失败时保留当前已打开的数据库连接
+- 分页数据表释放、查询失败时临时数据释放，减少内存占用
+- `--self-test` 启动自检，验证 x64、原生依赖、SQLite、主窗口和只读访问
+- CI 发布包校验：必要文件、x64 PE 架构、.NET Framework 4.8、无多余文件、无绝对路径
+- `v*` 标签自动创建 GitHub Release 并上传 ZIP
 
-当前版本不会修改任何数据库文件。搜索使用 `LIKE` 扫描，超大表上的首次搜索可能较慢，后续阶段继续优化。
+当前版本不会修改任何数据库文件。
+
+## 发布包
+
+文件名：
+
+```text
+MiniSQLite-v1.0.0-win-x64.zip
+```
+
+解压后直接运行 `MiniSQLite.exe`，不需要安装。
+
+发布包只包含：
+
+```text
+MiniSQLite.exe
+MiniSQLite.exe.config
+System.Data.SQLite.dll
+x64\SQLite.Interop.dll
+```
+
+运行要求：
+
+- Windows 10 / Windows 11 x64
+- .NET Framework 4.8（Windows 10 1903 及更高版本和 Windows 11 已内置）
 
 ## 使用
 
@@ -43,6 +68,25 @@ Phase 6：搜索。
 8. 切换到 Structure 标签页，查看字段名称、类型、NULL 属性、默认值和主键信息。
 9. 右键单元格可复制当前单元格或整行；也可以使用 Ctrl+C 复制选中单元格。
 10. 点击 `Refresh` 重新读取数据库对象，点击 `Close` 关闭当前数据库。
+
+## 自检
+
+在解压目录中运行：
+
+```powershell
+.\MiniSQLite.exe --self-test
+```
+
+自检会验证：
+
+- 当前进程是否为 x64
+- `x64\SQLite.Interop.dll` 是否存在并可加载
+- SQLite 版本是否可读取
+- 主窗口是否能够初始化
+- 是否能以只读方式打开数据库并查询
+- 写入操作是否被拒绝
+
+自检结果写入 `self-test.log`，退出码 `0` 表示通过。
 
 ## 目录结构
 
@@ -59,17 +103,20 @@ src/
 tests/
   MiniSQLite.Tests/
     ColumnInfoTests.cs
+    DatabaseErrorHelperTests.cs
     DatabaseServiceTests.cs
     DataQueryServiceTests.cs
     IdentifierHelperTests.cs
     ProjectSmokeTests.cs
     SchemaServiceTests.cs
     SearchCriteriaTests.cs
+    StartupDiagnosticsTests.cs
     TestDatabaseFactory.cs
     MiniSQLite.Tests.csproj
 .github/
   workflows/
     build_windows_x64_zip.yml
+RELEASE_NOTES.md
 ```
 
 ## 本地构建
@@ -87,15 +134,19 @@ msbuild MiniSQLite.sln -t:Build -p:Configuration=Release -p:Platform=x64
 dotnet test tests\MiniSQLite.Tests\MiniSQLite.Tests.csproj -c Release -p:Platform=x64
 ```
 
-## 自动构建
+## 自动构建与发布
 
 向 `main` 分支 Push 或手动触发 `Build Windows x64` workflow 后，GitHub Actions 会：
 
 1. 恢复 NuGet 包
 2. 使用 MSBuild 编译 Release x64
 3. 执行 MSTest 单元测试
-4. 生成 `MiniSQLite-win-x64.zip`
-5. 上传构建产物，保留 1 天
+4. 生成 `MiniSQLite-v1.0.0-win-x64.zip`
+5. 校验发布包内容和 x64 架构
+6. 在打包目录中运行 `MiniSQLite.exe --self-test`
+7. 上传构建产物，保留 1 天
+
+推送 `v1.0.0` 标签后，还会自动创建 GitHub Release 并上传 ZIP 文件。
 
 ## 只读原则
 

@@ -93,7 +93,7 @@ namespace MiniSQLite.Forms
         private static string GetVersionText()
         {
             Version version = Assembly.GetExecutingAssembly().GetName().Version;
-            return version == null ? "0.1.0" : version.ToString(3);
+            return version == null ? "1.0.0" : version.ToString(3);
         }
     }
 }

@@ -207,6 +207,77 @@ namespace MiniSQLite.Tests
             Assert.IsFalse(File.Exists(missingPath));
         }
 
+        [TestMethod]
+        public void Open_ConnectionString_UsesReadOnlySettings()
+        {
+            using (var service = new DatabaseService())
+            {
+                service.Open(_databasePath);
+
+                var builder = new SQLiteConnectionStringBuilder(service.Connection.ConnectionString);
+                Assert.IsTrue(builder.ReadOnly);
+                Assert.IsTrue(builder.FailIfMissing);
+                Assert.IsFalse(builder.Pooling);
+                Assert.AreEqual(10, builder.DefaultTimeout);
+                Assert.AreEqual(3000, builder.BusyTimeout);
+            }
+        }
+
+        [TestMethod]
+        public void Open_FailedSecondOpen_KeepsPreviousDatabaseOpen()
+        {
+            string invalidPath = Path.Combine(_tempDirectory, "invalid.db");
+            File.WriteAllText(invalidPath, "This is not a SQLite database.");
+
+            using (var service = new DatabaseService())
+            {
+                service.Open(_databasePath);
+                SQLiteConnection originalConnection = service.Connection;
+
+                Assert.Throws<SQLiteException>(() => service.Open(invalidPath));
+
+                Assert.IsTrue(service.IsOpen);
+                Assert.AreEqual(Path.GetFullPath(_databasePath), service.DatabasePath);
+                Assert.AreSame(originalConnection, service.Connection);
+                Assert.AreEqual(2L, ExecuteScalar(service, "SELECT count(*) FROM items;"));
+            }
+        }
+
+        [TestMethod]
+        public void Open_MissingSecondDatabase_KeepsPreviousDatabaseOpen()
+        {
+            string missingPath = Path.Combine(_tempDirectory, "missing.db");
+
+            using (var service = new DatabaseService())
+            {
+                service.Open(_databasePath);
+                SQLiteConnection originalConnection = service.Connection;
+
+                Assert.Throws<FileNotFoundException>(() => service.Open(missingPath));
+
+                Assert.IsTrue(service.IsOpen);
+                Assert.AreEqual(Path.GetFullPath(_databasePath), service.DatabasePath);
+                Assert.AreSame(originalConnection, service.Connection);
+                Assert.AreEqual(2L, ExecuteScalar(service, "SELECT count(*) FROM items;"));
+            }
+        }
+
+        [TestMethod]
+        public void Dispose_ClosesConnection()
+        {
+            var service = new DatabaseService();
+            service.Open(_databasePath);
+            Assert.AreEqual(System.Data.ConnectionState.Open, service.Connection.State);
+
+            service.Dispose();
+
+            Assert.IsFalse(service.IsOpen);
+            Assert.IsNull(service.DatabasePath);
+            Assert.IsNull(service.Connection);
+            File.Delete(_databasePath);
+            Assert.IsFalse(File.Exists(_databasePath));
+        }
+
         private static object ExecuteScalar(DatabaseService service, string sql)
         {
             using (SQLiteCommand command = service.Connection.CreateCommand())

@@ -524,6 +524,64 @@ namespace MiniSQLite.Tests
             Assert.AreEqual(2, page.Data.Rows.Count);
         }
 
+        [TestMethod]
+        public void GetPage_RepeatedCalls_ReuseConnectionAndDisposeTables()
+        {
+            _databaseService.Open(_databasePath);
+            SQLiteConnection connection = _databaseService.Connection;
+            var big = new DatabaseObject("big", DatabaseObjectType.Table);
+
+            for (int i = 0; i < 25; i++)
+            {
+                PageResult page = _dataQueryService.GetPage(big, 0, 100);
+                try
+                {
+                    Assert.AreEqual(100, page.Data.Rows.Count);
+                    Assert.AreEqual(1000L, page.TotalRows);
+                }
+                finally
+                {
+                    page.Data.Dispose();
+                }
+            }
+
+            Assert.AreSame(connection, _databaseService.Connection);
+            Assert.AreEqual(System.Data.ConnectionState.Open, connection.State);
+
+            PageResult finalPage = _dataQueryService.GetPage(big, 0, 10);
+            try
+            {
+                Assert.AreEqual(10, finalPage.Data.Rows.Count);
+            }
+            finally
+            {
+                finalPage.Data.Dispose();
+            }
+        }
+
+        [TestMethod]
+        public void GetPage_FailedSearch_LeavesConnectionUsable()
+        {
+            _databaseService.Open(_databasePath);
+            var items = new DatabaseObject("items", DatabaseObjectType.Table);
+
+            Assert.Throws<ArgumentException>(() =>
+            {
+                _dataQueryService.GetPage(items, 0, 100, new SearchCriteria("missing_column", "x"));
+            });
+
+            PageResult page = _dataQueryService.GetPage(items, 0, 100);
+            try
+            {
+                Assert.AreEqual(2L, page.TotalRows);
+                Assert.AreEqual(2, page.Data.Rows.Count);
+            }
+            finally
+            {
+                page.Data.Dispose();
+            }
+        }
+
         private long SearchCount(DatabaseObject table, string keyword)
         {
             return _dataQueryService.GetPage(

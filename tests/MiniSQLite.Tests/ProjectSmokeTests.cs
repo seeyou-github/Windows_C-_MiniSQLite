@@ -1,3 +1,4 @@
+using System;
 using System.Reflection;
 using System.Windows.Forms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -32,6 +33,13 @@ namespace MiniSQLite.Tests
         {
             Assembly assembly = typeof(MainForm).Assembly;
             Assert.IsNotNull(assembly.EntryPoint);
+        }
+
+        [TestMethod]
+        public void MainAssembly_HasReleaseVersion1_0_0()
+        {
+            Version version = typeof(MainForm).Assembly.GetName().Version;
+            Assert.AreEqual(new Version(1, 0, 0, 0), version);
         }
 
         [STATestMethod]

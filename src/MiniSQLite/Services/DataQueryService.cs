@@ -65,41 +65,49 @@ namespace MiniSQLite.Services
                 " LIMIT @limit OFFSET @offset;";
 
             var table = new DataTable { Locale = CultureInfo.CurrentCulture };
-            var usedColumnNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            using (SQLiteCommand command = connection.CreateCommand())
+            try
             {
-                command.CommandText = sql;
-                command.Parameters.AddWithValue("@limit", limit);
-                command.Parameters.AddWithValue("@offset", offset);
-                if (filter.IsActive)
-                {
-                    command.Parameters.AddWithValue("@pattern", filter.Pattern);
-                }
+                var usedColumnNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-                using (SQLiteDataReader reader = command.ExecuteReader())
+                using (SQLiteCommand command = connection.CreateCommand())
                 {
-                    for (int i = 0; i < reader.FieldCount; i++)
+                    command.CommandText = sql;
+                    command.Parameters.AddWithValue("@limit", limit);
+                    command.Parameters.AddWithValue("@offset", offset);
+                    if (filter.IsActive)
                     {
-                        string columnName = GetUniqueColumnName(reader.GetName(i), i, usedColumnNames);
-                        table.Columns.Add(columnName, typeof(string));
+                        command.Parameters.AddWithValue("@pattern", filter.Pattern);
                     }
 
-                    while (reader.Read())
+                    using (SQLiteDataReader reader = command.ExecuteReader())
                     {
-                        object[] values = new object[reader.FieldCount];
                         for (int i = 0; i < reader.FieldCount; i++)
                         {
-                            values[i] = FormatValue(reader, i);
+                            string columnName = GetUniqueColumnName(reader.GetName(i), i, usedColumnNames);
+                            table.Columns.Add(columnName, typeof(string));
                         }
 
-                        table.Rows.Add(values);
+                        while (reader.Read())
+                        {
+                            object[] values = new object[reader.FieldCount];
+                            for (int i = 0; i < reader.FieldCount; i++)
+                            {
+                                values[i] = FormatValue(reader, i);
+                            }
+
+                            table.Rows.Add(values);
+                        }
                     }
                 }
-            }
 
-            long totalRows = GetRowCount(connection, databaseObject.Name, filter);
-            return new PageResult(table, totalRows);
+                long totalRows = GetRowCount(connection, databaseObject.Name, filter);
+                return new PageResult(table, totalRows);
+            }
+            catch
+            {
+                table.Dispose();
+                throw;
+            }
         }
 
         private SQLiteConnection GetOpenConnection()
