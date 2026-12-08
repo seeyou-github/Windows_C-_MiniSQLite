@@ -20,12 +20,7 @@ namespace MiniSQLite.Forms
     public class MainForm : Form
     {
         private const string AllColumnsSearchText = "All columns";
-        private const int GwlExStyle = -20;
-        private const int WsExComposited = 0x02000000;
-        private const uint SwpNosize = 0x0001;
-        private const uint SwpNomove = 0x0002;
-        private const uint SwpNozorder = 0x0004;
-        private const uint SwpFramechanged = 0x0020;
+        private const int WmSetRedraw = 0x000B;
 
         private static readonly PropertyInfo DoubleBufferedProperty =
             typeof(Control).GetProperty(
@@ -80,25 +75,6 @@ namespace MiniSQLite.Forms
             _schemaService = new SchemaService(_databaseService);
             _dataQueryService = new DataQueryService(_databaseService);
             InitializeComponent();
-        }
-
-        protected override void OnHandleCreated(EventArgs e)
-        {
-            base.OnHandleCreated(e);
-
-            int exStyle = GetWindowLong(Handle, GwlExStyle);
-            if ((exStyle & WsExComposited) == 0)
-            {
-                SetWindowLong(Handle, GwlExStyle, exStyle | WsExComposited);
-                SetWindowPos(
-                    Handle,
-                    IntPtr.Zero,
-                    0,
-                    0,
-                    0,
-                    0,
-                    SwpNosize | SwpNomove | SwpNozorder | SwpFramechanged);
-            }
         }
 
         protected override void OnLoad(EventArgs e)
@@ -1005,12 +981,18 @@ namespace MiniSQLite.Forms
 
             var databaseObject = e.Node.Tag as DatabaseObject;
             _selectedObject = databaseObject;
-            ClearObjectContent();
 
             if (databaseObject == null)
             {
+                ClearObjectContent();
                 return;
             }
+
+            ResetSearchState();
+            _selectedColumns = null;
+            _currentPage = 0;
+            _totalRows = 0;
+            UpdatePaginationState();
 
             await LoadPageAsync(0);
 
@@ -1181,6 +1163,12 @@ namespace MiniSQLite.Forms
 
         private void ResetSearch()
         {
+            ResetSearchState();
+            PopulateSearchColumns(null);
+        }
+
+        private void ResetSearchState()
+        {
             _searchCriteria = null;
 
             if (_searchBox != null)
@@ -1188,30 +1176,50 @@ namespace MiniSQLite.Forms
                 _searchBox.Text = string.Empty;
             }
 
-            PopulateSearchColumns(null);
+            if (_searchColumnCombo != null && _searchColumnCombo.Items.Count > 0)
+            {
+                _searchColumnCombo.SelectedIndex = 0;
+            }
         }
 
         private void BindPage(PageResult page)
         {
-            ReleaseDataGridDataSource();
-            _dataGrid.AutoGenerateColumns = true;
-            _dataGrid.DataSource = page.Data;
+            DataTable previousTable = _dataGrid.DataSource as DataTable;
 
-            foreach (DataGridViewColumn column in _dataGrid.Columns)
+            _dataGrid.SuspendLayout();
+            SendMessage(_dataGrid.Handle, WmSetRedraw, IntPtr.Zero, IntPtr.Zero);
+            try
             {
-                column.SortMode = DataGridViewColumnSortMode.Automatic;
-                column.ReadOnly = true;
-                column.DefaultCellStyle.NullValue = "(NULL)";
+                _dataGrid.AutoGenerateColumns = true;
+                _dataGrid.DataSource = page.Data;
+
+                if (previousTable != null && !ReferenceEquals(previousTable, page.Data))
+                {
+                    previousTable.Dispose();
+                }
+
+                foreach (DataGridViewColumn column in _dataGrid.Columns)
+                {
+                    column.SortMode = DataGridViewColumnSortMode.Automatic;
+                    column.ReadOnly = true;
+                    column.DefaultCellStyle.NullValue = "(NULL)";
+                }
+
+                ApplyColumnFillWeights();
+
+                long lastRowNumber = page.TotalRows > 0 ? page.TotalRows : 1;
+                int rowHeaderWidth = TextRenderer.MeasureText(
+                    lastRowNumber.ToString("N0", CultureInfo.CurrentCulture),
+                    _dataGrid.Font).Width + 16;
+                _dataGrid.RowHeadersWidth = Math.Max(52, Math.Min(140, rowHeaderWidth));
+                _dataGrid.ClearSelection();
             }
-
-            ApplyColumnFillWeights();
-
-            long lastRowNumber = page.TotalRows > 0 ? page.TotalRows : 1;
-            int rowHeaderWidth = TextRenderer.MeasureText(
-                lastRowNumber.ToString("N0", CultureInfo.CurrentCulture),
-                _dataGrid.Font).Width + 16;
-            _dataGrid.RowHeadersWidth = Math.Max(52, Math.Min(140, rowHeaderWidth));
-            _dataGrid.ClearSelection();
+            finally
+            {
+                SendMessage(_dataGrid.Handle, WmSetRedraw, (IntPtr)1, IntPtr.Zero);
+                _dataGrid.ResumeLayout();
+                _dataGrid.Invalidate();
+            }
         }
 
         private void ApplyColumnFillWeights()
@@ -1549,20 +1557,11 @@ namespace MiniSQLite.Forms
                 MessageBoxIcon.Error);
         }
 
-        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
-        private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
-
-        [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
-        private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
-
         [DllImport("user32.dll")]
-        private static extern bool SetWindowPos(
+        private static extern IntPtr SendMessage(
             IntPtr hWnd,
-            IntPtr hWndInsertAfter,
-            int x,
-            int y,
-            int cx,
-            int cy,
-            uint uFlags);
+            int msg,
+            IntPtr wParam,
+            IntPtr lParam);
     }
 }
