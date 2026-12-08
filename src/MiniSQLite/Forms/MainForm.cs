@@ -5,6 +5,7 @@ using System.Data;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -19,6 +20,17 @@ namespace MiniSQLite.Forms
     public class MainForm : Form
     {
         private const string AllColumnsSearchText = "All columns";
+        private const int GwlExStyle = -20;
+        private const int WsExComposited = 0x02000000;
+        private const uint SwpNosize = 0x0001;
+        private const uint SwpNomove = 0x0002;
+        private const uint SwpNozorder = 0x0004;
+        private const uint SwpFramechanged = 0x0020;
+
+        private static readonly PropertyInfo DoubleBufferedProperty =
+            typeof(Control).GetProperty(
+                "DoubleBuffered",
+                BindingFlags.Instance | BindingFlags.NonPublic);
 
         private readonly ImageList _toolbarImages = new ImageList
         {
@@ -68,6 +80,25 @@ namespace MiniSQLite.Forms
             _schemaService = new SchemaService(_databaseService);
             _dataQueryService = new DataQueryService(_databaseService);
             InitializeComponent();
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+
+            int exStyle = GetWindowLong(Handle, GwlExStyle);
+            if ((exStyle & WsExComposited) == 0)
+            {
+                SetWindowLong(Handle, GwlExStyle, exStyle | WsExComposited);
+                SetWindowPos(
+                    Handle,
+                    IntPtr.Zero,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SwpNosize | SwpNomove | SwpNozorder | SwpFramechanged);
+            }
         }
 
         protected override void OnLoad(EventArgs e)
@@ -169,11 +200,25 @@ namespace MiniSQLite.Forms
             _splitContainer = CreateSplitContainer();
 
             Controls.Add(_splitContainer);
+            EnableDoubleBuffering(this);
 
             ResumeLayout(false);
             PerformLayout();
             ApplyThemeMetrics();
             UpdateDatabaseState();
+        }
+
+        private static void EnableDoubleBuffering(Control control)
+        {
+            if (DoubleBufferedProperty != null)
+            {
+                DoubleBufferedProperty.SetValue(control, true, null);
+            }
+
+            foreach (Control child in control.Controls)
+            {
+                EnableDoubleBuffering(child);
+            }
         }
 
         private void ApplyInitialLayout()
@@ -1504,5 +1549,20 @@ namespace MiniSQLite.Forms
                 MessageBoxIcon.Error);
         }
 
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+        private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+        [DllImport("user32.dll", EntryPoint = "SetWindowLongW")]
+        private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(
+            IntPtr hWnd,
+            IntPtr hWndInsertAfter,
+            int x,
+            int y,
+            int cx,
+            int cy,
+            uint uFlags);
     }
 }
