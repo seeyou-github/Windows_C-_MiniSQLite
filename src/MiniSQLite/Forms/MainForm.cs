@@ -101,9 +101,12 @@ namespace MiniSQLite.Forms
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            ShutdownTrace.Write("MainForm: OnFormClosing enter, busy=" + _isBusy);
+
             if (_isBusy)
             {
                 e.Cancel = true;
+                ShutdownTrace.Write("MainForm: OnFormClosing cancelled");
                 MessageBox.Show(
                     this,
                     "Please wait for the current database operation to finish.",
@@ -114,14 +117,27 @@ namespace MiniSQLite.Forms
             }
 
             base.OnFormClosing(e);
+            ShutdownTrace.Write("MainForm: OnFormClosing exit, cancel=" + e.Cancel);
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            ShutdownTrace.Write("MainForm: OnFormClosed enter");
+            base.OnFormClosed(e);
+            ShutdownTrace.Write("MainForm: OnFormClosed exit");
         }
 
         protected override void Dispose(bool disposing)
         {
+            ShutdownTrace.Write("MainForm: Dispose enter, disposing=" + disposing);
+
             if (disposing)
             {
+                ShutdownTrace.Write("MainForm: Dispose releasing grid");
                 ReleaseDataGridDataSource();
+                ShutdownTrace.Write("MainForm: Dispose closing database");
                 _databaseService.Dispose();
+                ShutdownTrace.Write("MainForm: Dispose disposing image lists");
                 _toolbarImages.Dispose();
                 _treeImages.Dispose();
 
@@ -136,7 +152,9 @@ namespace MiniSQLite.Forms
                 }
             }
 
+            ShutdownTrace.Write("MainForm: Dispose calling base");
             base.Dispose(disposing);
+            ShutdownTrace.Write("MainForm: Dispose exit");
         }
 
         private void InitializeComponent()

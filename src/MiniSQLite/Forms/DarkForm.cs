@@ -142,6 +142,11 @@ namespace MiniSQLite.Forms
 
         protected override void Dispose(bool disposing)
         {
+            ShutdownTrace.Write("DarkForm: Dispose enter, icon=" + (_applicationIcon != null));
+
+            base.Dispose(disposing);
+            ShutdownTrace.Write("DarkForm: Dispose base done");
+
             if (disposing && _applicationIcon != null)
             {
                 Icon = null;
@@ -149,7 +154,7 @@ namespace MiniSQLite.Forms
                 _applicationIcon = null;
             }
 
-            base.Dispose(disposing);
+            ShutdownTrace.Write("DarkForm: Dispose exit");
         }
 
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
