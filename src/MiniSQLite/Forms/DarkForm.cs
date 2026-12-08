@@ -1,11 +1,14 @@
 using System;
+using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using MiniSQLite.Theming;
 
 namespace MiniSQLite.Forms
 {
     public class DarkForm : Form
     {
+        private const int WmEraseBkgnd = 0x0002;
         private const int GwlExStyle = -20;
         private const int WsExLayered = 0x00080000;
         private const uint LwaAlpha = 0x00000002;
@@ -18,6 +21,29 @@ namespace MiniSQLite.Forms
         private int _originalExStyle;
         private bool _flickerFreeShowPending = true;
 
+        protected DarkForm()
+        {
+            SetStyle(
+                ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer,
+                true);
+            BackColor = Theme.WindowBack;
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams createParams = base.CreateParams;
+                if (_flickerFreeShowPending)
+                {
+                    createParams.ExStyle |= WsExLayered;
+                }
+
+                return createParams;
+            }
+        }
+
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
@@ -27,7 +53,7 @@ namespace MiniSQLite.Forms
                 return;
             }
 
-            _originalExStyle = GetWindowLong(Handle, GwlExStyle);
+            _originalExStyle = GetWindowLong(Handle, GwlExStyle) & ~WsExLayered;
             SetWindowLong(Handle, GwlExStyle, _originalExStyle | WsExLayered);
             SetLayeredWindowAttributes(Handle, 0, 0, LwaAlpha);
         }
@@ -56,6 +82,31 @@ namespace MiniSQLite.Forms
                 0,
                 0,
                 SwpNosize | SwpNomove | SwpNozorder | SwpNoactivate | SwpFramechanged);
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            using (var brush = new SolidBrush(Theme.WindowBack))
+            {
+                e.Graphics.FillRectangle(brush, ClientRectangle);
+            }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == WmEraseBkgnd)
+            {
+                using (Graphics graphics = Graphics.FromHdc(m.WParam))
+                using (var brush = new SolidBrush(Theme.WindowBack))
+                {
+                    graphics.FillRectangle(brush, ClientRectangle);
+                }
+
+                m.Result = (IntPtr)1;
+                return;
+            }
+
+            base.WndProc(ref m);
         }
 
         [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]

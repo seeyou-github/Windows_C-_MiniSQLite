@@ -113,14 +113,50 @@ namespace MiniSQLite.Controls
             {
                 using (Graphics graphics = Graphics.FromHwnd(Handle))
                 {
-                    DrawButton(graphics);
+                    DrawControl(graphics);
                 }
             }
         }
 
+        private void DrawControl(Graphics graphics)
+        {
+            using (var brush = new SolidBrush(Enabled ? Theme.SurfaceAlt : Theme.WindowBack))
+            {
+                graphics.FillRectangle(brush, ClientRectangle);
+            }
+
+            int buttonWidth = GetButtonWidth();
+            if (buttonWidth < ClientSize.Width)
+            {
+                var textBounds = new Rectangle(
+                    4,
+                    0,
+                    Math.Max(0, ClientSize.Width - buttonWidth - 8),
+                    ClientSize.Height);
+
+                TextRenderer.DrawText(
+                    graphics,
+                    Text ?? string.Empty,
+                    Font,
+                    textBounds,
+                    Enabled ? Theme.Text : Theme.TextDisabled,
+                    TextFormatFlags.Left |
+                    TextFormatFlags.VerticalCenter |
+                    TextFormatFlags.EndEllipsis |
+                    TextFormatFlags.NoPrefix);
+            }
+
+            DrawButton(graphics);
+        }
+
+        private static int GetButtonWidth()
+        {
+            return SystemInformation.VerticalScrollBarWidth + 2;
+        }
+
         private void DrawButton(Graphics graphics)
         {
-            int buttonWidth = SystemInformation.VerticalScrollBarWidth + 2;
+            int buttonWidth = GetButtonWidth();
             if (buttonWidth >= ClientSize.Width)
             {
                 return;
