@@ -7,9 +7,11 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using MiniSQLite.Controls;
 using MiniSQLite.Helpers;
 using MiniSQLite.Models;
 using MiniSQLite.Services;
+using MiniSQLite.Theming;
 
 namespace MiniSQLite.Forms
 {
@@ -43,7 +45,7 @@ namespace MiniSQLite.Forms
         private ToolStripButton _closeButton;
         private SplitContainer _splitContainer;
         private TreeView _databaseTree;
-        private TabControl _contentTabs;
+        private DarkTabControl _contentTabs;
         private ComboBox _searchColumnCombo;
         private TextBox _searchBox;
         private Button _searchButton;
@@ -72,7 +74,28 @@ namespace MiniSQLite.Forms
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
+
+            DarkModeHelper.EnableDarkTitleBar(this);
+            DarkModeHelper.ApplyExplorerTheme(_databaseTree);
+            DarkModeHelper.ApplyExplorerTheme(_dataGrid);
+            DarkModeHelper.ApplyExplorerTheme(_structureGrid);
+            DarkModeHelper.ApplyExplorerTheme(_searchBox);
+            DarkModeHelper.ApplyExplorerTheme(_searchColumnCombo);
+            DarkModeHelper.ApplyExplorerTheme(_pageSizeCombo);
+
+            ApplyThemeMetrics();
             ApplyInitialLayout();
+        }
+
+        private void ApplyThemeMetrics()
+        {
+            double scale = DeviceDpi / 96.0;
+            _toolStrip.PerformLayout();
+            int headerHeight = Math.Max(1, _toolStrip.Height);
+            _contentTabs.ItemSize = new Size(
+                (int)Math.Round(110.0 * scale),
+                headerHeight);
+            _databaseTree.ItemHeight = (int)Math.Round(24.0 * scale);
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -117,31 +140,34 @@ namespace MiniSQLite.Forms
             AutoScaleDimensions = new SizeF(96F, 96F);
             AutoScaleMode = AutoScaleMode.Dpi;
             KeyPreview = true;
+            BackColor = Theme.WindowBack;
+            ForeColor = Theme.Text;
 
-            _toolStrip = CreateToolStrip();
             _splitContainer = CreateSplitContainer();
             StatusStrip statusStrip = CreateStatusStrip();
 
             Controls.Add(_splitContainer);
             Controls.Add(statusStrip);
-            Controls.Add(_toolStrip);
 
             ResumeLayout(false);
             PerformLayout();
+            ApplyThemeMetrics();
             UpdateDatabaseState();
         }
 
         private void ApplyInitialLayout()
         {
-            const int minLeft = 200;
-            const int minRight = 420;
+            double scale = DeviceDpi / 96.0;
+            int minLeft = (int)Math.Round(240.0 * scale);
+            int minRight = (int)Math.Round(420.0 * scale);
             int maxDistance = _splitContainer.Width - minRight - _splitContainer.SplitterWidth;
             if (maxDistance < minLeft)
             {
                 return;
             }
 
-            int desired = Math.Max(minLeft, Math.Min(320, _splitContainer.Width / 4));
+            int desiredMax = (int)Math.Round(320.0 * scale);
+            int desired = Math.Max(minLeft, Math.Min(desiredMax, _splitContainer.Width / 4));
             _splitContainer.SplitterDistance = Math.Min(desired, maxDistance);
             _splitContainer.Panel1MinSize = minLeft;
             _splitContainer.Panel2MinSize = minRight;
@@ -153,16 +179,18 @@ namespace MiniSQLite.Forms
             {
                 Dock = DockStyle.Top,
                 GripStyle = ToolStripGripStyle.Hidden,
-                RenderMode = ToolStripRenderMode.System,
+                CanOverflow = false,
                 ImageScalingSize = new Size(16, 16),
                 Padding = new Padding(8, 4, 8, 4),
-                Font = Font
+                Font = Font,
+                BackColor = Theme.Surface,
+                ForeColor = Theme.Text,
+                Renderer = Theme.CreateToolStripRenderer()
             };
 
             _toolbarImages.Images.Add("open", IconFactory.CreateOpenIcon());
             _toolbarImages.Images.Add("refresh", IconFactory.CreateRefreshIcon());
             _toolbarImages.Images.Add("close", IconFactory.CreateCloseIcon());
-            _toolbarImages.Images.Add("about", IconFactory.CreateAboutIcon());
             toolStrip.ImageList = _toolbarImages;
 
             _openButton = CreateToolStripButton("Open", "Open a SQLite database", "open", OpenButton_Click);
@@ -171,13 +199,9 @@ namespace MiniSQLite.Forms
             _refreshButton.Enabled = false;
             _closeButton.Enabled = false;
 
-            ToolStripButton aboutButton = CreateToolStripButton("About", "About MiniSQLite", "about", AboutButton_Click);
-            aboutButton.Alignment = ToolStripItemAlignment.Right;
-
             toolStrip.Items.Add(_openButton);
             toolStrip.Items.Add(_refreshButton);
             toolStrip.Items.Add(_closeButton);
-            toolStrip.Items.Add(aboutButton);
 
             return toolStrip;
         }
@@ -192,7 +216,10 @@ namespace MiniSQLite.Forms
                 DisplayStyle = ToolStripItemDisplayStyle.ImageAndText,
                 TextImageRelation = TextImageRelation.ImageBeforeText,
                 AutoToolTip = true,
-                Padding = new Padding(4, 0, 4, 0)
+                Overflow = ToolStripItemOverflow.Never,
+                Padding = new Padding(4, 0, 4, 0),
+                Margin = new Padding(1, 0, 1, 0),
+                ForeColor = Theme.Text
             };
             button.Click += onClick;
             return button;
@@ -206,9 +233,12 @@ namespace MiniSQLite.Forms
                 Orientation = Orientation.Vertical,
                 FixedPanel = FixedPanel.Panel1,
                 SplitterWidth = 1,
-                BorderStyle = BorderStyle.None
+                BorderStyle = BorderStyle.None,
+                BackColor = Theme.Border
             };
 
+            splitContainer.Panel1.BackColor = Theme.WindowBack;
+            splitContainer.Panel2.BackColor = Theme.WindowBack;
             splitContainer.Panel1.Controls.Add(CreateDatabasePanel());
             splitContainer.Panel2.Controls.Add(CreateContentTabs());
             return splitContainer;
@@ -219,16 +249,20 @@ namespace MiniSQLite.Forms
             var panel = new Panel
             {
                 Dock = DockStyle.Fill,
-                Padding = new Padding(10, 8, 6, 8),
-                BackColor = SystemColors.Control
+                BackColor = Theme.WindowBack
             };
+
+            _toolStrip = CreateToolStrip();
 
             var header = new Label
             {
                 Text = "Database",
                 Dock = DockStyle.Top,
-                Height = 26,
+                Height = 30,
+                Padding = new Padding(10, 0, 0, 0),
                 Font = new Font(Font, FontStyle.Bold),
+                ForeColor = Theme.TextMuted,
+                BackColor = Theme.WindowBack,
                 TextAlign = ContentAlignment.MiddleLeft
             };
 
@@ -237,45 +271,42 @@ namespace MiniSQLite.Forms
             _treeImages.Images.Add("table", IconFactory.CreateTableIcon());
             _treeImages.Images.Add("view", IconFactory.CreateViewIcon());
 
-            _databaseTree = new TreeView
+            _databaseTree = new DarkTreeView
             {
                 Dock = DockStyle.Fill,
-                BorderStyle = BorderStyle.None,
-                HideSelection = false,
-                FullRowSelect = true,
-                ShowLines = false,
-                ShowPlusMinus = true,
-                ShowNodeToolTips = true,
-                ImageList = _treeImages,
-                BackColor = SystemColors.Window
+                ImageList = _treeImages
             };
             _databaseTree.AfterSelect += DatabaseTree_AfterSelect;
 
             panel.Controls.Add(_databaseTree);
             panel.Controls.Add(header);
+            panel.Controls.Add(_toolStrip);
             SetTreeRoot("No database opened");
             return panel;
         }
 
         private Control CreateContentTabs()
         {
-            _contentTabs = new TabControl
+            _contentTabs = new DarkTabControl
             {
-                Dock = DockStyle.Fill,
-                Padding = new Point(14, 6)
+                Dock = DockStyle.Fill
             };
 
-            var dataTab = new TabPage("Data")
+            var dataTab = new Panel
             {
+                Text = "Data",
                 Padding = new Padding(8),
-                UseVisualStyleBackColor = true
+                BackColor = Theme.WindowBack,
+                ForeColor = Theme.Text
             };
             dataTab.Controls.Add(CreateDataPage());
 
-            var structureTab = new TabPage("Structure")
+            var structureTab = new Panel
             {
+                Text = "Structure",
                 Padding = new Padding(8),
-                UseVisualStyleBackColor = true
+                BackColor = Theme.WindowBack,
+                ForeColor = Theme.Text
             };
             structureTab.Controls.Add(CreateStructurePage());
 
@@ -292,7 +323,8 @@ namespace MiniSQLite.Forms
                 ColumnCount = 1,
                 RowCount = 3,
                 Margin = Padding.Empty,
-                Padding = Padding.Empty
+                Padding = Padding.Empty,
+                BackColor = Theme.WindowBack
             };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -315,13 +347,16 @@ namespace MiniSQLite.Forms
                 WrapContents = false,
                 FlowDirection = FlowDirection.LeftToRight,
                 Padding = new Padding(0, 0, 0, 8),
-                Margin = Padding.Empty
+                Margin = Padding.Empty,
+                BackColor = Theme.WindowBack
             };
 
             var label = new Label
             {
                 Text = "Search:",
                 AutoSize = true,
+                ForeColor = Theme.TextMuted,
+                BackColor = Theme.WindowBack,
                 Margin = new Padding(0, 6, 6, 0)
             };
 
@@ -329,42 +364,45 @@ namespace MiniSQLite.Forms
             {
                 Width = 220,
                 Margin = new Padding(0, 3, 6, 0),
-                Enabled = false,
+                ReadOnly = true,
+                TabStop = false,
                 AccessibleName = "Search keyword"
             };
+            Theme.ApplyTextBox(_searchBox);
+            _searchBox.ForeColor = Theme.TextMuted;
+            _searchBox.BackColor = Theme.Surface;
             _searchBox.KeyDown += SearchBox_KeyDown;
 
             var inLabel = new Label
             {
                 Text = "in",
                 AutoSize = true,
+                ForeColor = Theme.TextMuted,
+                BackColor = Theme.WindowBack,
                 Margin = new Padding(0, 6, 6, 0)
             };
 
-            _searchColumnCombo = new ComboBox
+            _searchColumnCombo = new DarkComboBox
             {
-                DropDownStyle = ComboBoxStyle.DropDownList,
                 Width = 150,
                 Margin = new Padding(0, 3, 6, 0),
-                Enabled = false,
+                ForeColor = Theme.TextMuted,
                 AccessibleName = "Search column"
             };
             _searchColumnCombo.Items.Add(new SearchColumnChoice(null));
             _searchColumnCombo.SelectedIndex = 0;
 
-            _searchButton = new Button
+            _searchButton = new DarkButton
             {
                 Text = "Search",
-                AutoSize = true,
                 Enabled = false,
                 Margin = new Padding(0, 0, 6, 0)
             };
             _searchButton.Click += SearchButton_Click;
 
-            _clearSearchButton = new Button
+            _clearSearchButton = new DarkButton
             {
                 Text = "Clear",
-                AutoSize = true,
                 Enabled = false,
                 Margin = Padding.Empty
             };
@@ -397,18 +435,22 @@ namespace MiniSQLite.Forms
                 RowHeadersWidth = 52,
                 ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None,
-                BackgroundColor = SystemColors.Window,
                 BorderStyle = BorderStyle.FixedSingle,
                 ClipboardCopyMode = DataGridViewClipboardCopyMode.EnableAlwaysIncludeHeaderText,
-                EnableHeadersVisualStyles = true
+                EnableHeadersVisualStyles = false
             };
-            _dataGrid.DefaultCellStyle.SelectionBackColor = SystemColors.Highlight;
-            _dataGrid.DefaultCellStyle.SelectionForeColor = SystemColors.HighlightText;
+            Theme.ApplyDataGridView(_dataGrid);
             _dataGrid.RowPostPaint += DataGrid_RowPostPaint;
             _dataGrid.KeyDown += DataGrid_KeyDown;
             _dataGrid.CellMouseDown += DataGrid_CellMouseDown;
 
-            _dataGridMenu = new ContextMenuStrip();
+            _dataGridMenu = new ContextMenuStrip
+            {
+                BackColor = Theme.Surface,
+                ForeColor = Theme.Text,
+                ShowImageMargin = false,
+                Renderer = Theme.CreateToolStripRenderer()
+            };
             _dataGridMenu.Items.Add("Copy Cell", null, CopyCell_Click);
             _dataGridMenu.Items.Add("Copy Row", null, CopyRow_Click);
             _dataGrid.ContextMenuStrip = _dataGridMenu;
@@ -426,7 +468,8 @@ namespace MiniSQLite.Forms
                 ColumnCount = 2,
                 RowCount = 1,
                 Padding = new Padding(0, 8, 0, 0),
-                Margin = Padding.Empty
+                Margin = Padding.Empty,
+                BackColor = Theme.WindowBack
             };
             panel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
@@ -439,7 +482,8 @@ namespace MiniSQLite.Forms
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 WrapContents = false,
                 FlowDirection = FlowDirection.LeftToRight,
-                Margin = Padding.Empty
+                Margin = Padding.Empty,
+                BackColor = Theme.WindowBack
             };
 
             _firstPageButton = CreatePagerButton("First");
@@ -451,6 +495,8 @@ namespace MiniSQLite.Forms
             {
                 Text = "Page 1 / 1",
                 AutoSize = true,
+                ForeColor = Theme.TextMuted,
+                BackColor = Theme.WindowBack,
                 TextAlign = ContentAlignment.MiddleCenter,
                 MinimumSize = new Size(90, 0),
                 Margin = new Padding(8, 8, 8, 0)
@@ -460,15 +506,16 @@ namespace MiniSQLite.Forms
             {
                 Text = "Rows per page:",
                 AutoSize = true,
+                ForeColor = Theme.TextMuted,
+                BackColor = Theme.WindowBack,
                 Margin = new Padding(16, 8, 6, 0)
             };
 
-            _pageSizeCombo = new ComboBox
+            _pageSizeCombo = new DarkComboBox
             {
-                DropDownStyle = ComboBoxStyle.DropDownList,
                 Width = 76,
                 Margin = new Padding(0, 4, 0, 0),
-                Enabled = false
+                ForeColor = Theme.TextMuted
             };
             _pageSizeCombo.Items.AddRange(new object[] { 100, 200, 500, 1000 });
             _pageSizeCombo.SelectedItem = 200;
@@ -483,6 +530,8 @@ namespace MiniSQLite.Forms
             {
                 Text = "0 records",
                 Dock = DockStyle.Fill,
+                ForeColor = Theme.TextMuted,
+                BackColor = Theme.WindowBack,
                 TextAlign = ContentAlignment.MiddleRight,
                 Margin = new Padding(0, 8, 0, 0)
             };
@@ -502,10 +551,9 @@ namespace MiniSQLite.Forms
 
         private static Button CreatePagerButton(string text)
         {
-            return new Button
+            return new DarkButton
             {
                 Text = text,
-                AutoSize = true,
                 Enabled = false,
                 Margin = new Padding(0, 0, 4, 0)
             };
@@ -522,13 +570,13 @@ namespace MiniSQLite.Forms
                 ReadOnly = true,
                 RowHeadersVisible = false,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-                BackgroundColor = SystemColors.Window,
                 BorderStyle = BorderStyle.FixedSingle,
                 SelectionMode = DataGridViewSelectionMode.FullRowSelect,
                 MultiSelect = false,
                 ClipboardCopyMode = DataGridViewClipboardCopyMode.EnableAlwaysIncludeHeaderText,
-                EnableHeadersVisualStyles = true
+                EnableHeadersVisualStyles = false
             };
+            Theme.ApplyDataGridView(_structureGrid);
             _structureGrid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
             _structureGrid.Columns.Add(CreateStructureColumn("ColumnName", "Name", 28));
             _structureGrid.Columns.Add(CreateStructureColumn("ColumnType", "Type", 22));
@@ -554,9 +602,9 @@ namespace MiniSQLite.Forms
         {
             var statusStrip = new StatusStrip
             {
-                Dock = DockStyle.Bottom,
-                SizingGrip = true
+                Dock = DockStyle.Bottom
             };
+            Theme.ApplyStatusStrip(statusStrip);
 
             _statusLabel = new ToolStripStatusLabel("Ready");
             _databasePathLabel = new ToolStripStatusLabel("No database opened")
@@ -1237,11 +1285,19 @@ namespace MiniSQLite.Forms
                   (isSearchActive ? " matches" : " records")
                 : "0 records";
 
-            _searchBox.Enabled = canNavigate;
+            _searchBox.ReadOnly = !canNavigate;
+            _searchBox.TabStop = canNavigate;
+            _searchBox.BackColor = canNavigate ? Theme.SurfaceAlt : Theme.Surface;
+            _searchBox.ForeColor = canNavigate ? Theme.Text : Theme.TextMuted;
+
             _searchButton.Enabled = canNavigate;
-            _searchColumnCombo.Enabled = canNavigate;
+            _searchColumnCombo.Enabled = true;
+            _searchColumnCombo.TabStop = canNavigate;
+            _searchColumnCombo.ForeColor = canNavigate ? Theme.Text : Theme.TextMuted;
             _clearSearchButton.Enabled = canNavigate;
-            _pageSizeCombo.Enabled = canNavigate;
+            _pageSizeCombo.Enabled = true;
+            _pageSizeCombo.TabStop = canNavigate;
+            _pageSizeCombo.ForeColor = canNavigate ? Theme.Text : Theme.TextMuted;
         }
 
         private async void FirstPageButton_Click(object sender, EventArgs e)
@@ -1355,7 +1411,7 @@ namespace MiniSQLite.Forms
                 text,
                 _dataGrid.Font,
                 bounds,
-                SystemColors.ControlText,
+                Theme.TextMuted,
                 TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         }
 
@@ -1459,12 +1515,5 @@ namespace MiniSQLite.Forms
                 MessageBoxIcon.Error);
         }
 
-        private void AboutButton_Click(object sender, EventArgs e)
-        {
-            using (var aboutForm = new AboutForm())
-            {
-                aboutForm.ShowDialog(this);
-            }
-        }
     }
 }

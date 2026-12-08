@@ -23,12 +23,6 @@ namespace MiniSQLite.Tests
         }
 
         [TestMethod]
-        public void AboutForm_DerivesFromForm()
-        {
-            Assert.IsTrue(typeof(Form).IsAssignableFrom(typeof(AboutForm)));
-        }
-
-        [TestMethod]
         public void Application_HasEntryPoint()
         {
             Assembly assembly = typeof(MainForm).Assembly;
@@ -52,13 +46,5 @@ namespace MiniSQLite.Tests
             }
         }
 
-        [STATestMethod]
-        public void AboutForm_CanBeConstructed()
-        {
-            using (var form = new AboutForm())
-            {
-                StringAssert.Contains(form.Text, "About MiniSQLite");
-            }
-        }
     }
 }

@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using MiniSQLite.Theming;
 
 namespace MiniSQLite.Helpers
 {
@@ -9,6 +10,8 @@ namespace MiniSQLite.Helpers
     {
         private const int IconSize = 16;
         private const int RenderScale = 4;
+        private static readonly Color FolderFill = Color.FromArgb(120, 102, 70);
+        private static readonly Color TableHeaderFill = Color.FromArgb(60, 76, 92);
 
         public static Image CreateOpenIcon()
         {
@@ -23,11 +26,6 @@ namespace MiniSQLite.Helpers
         public static Image CreateCloseIcon()
         {
             return CreateIcon(DrawClose);
-        }
-
-        public static Image CreateAboutIcon()
-        {
-            return CreateIcon(DrawAbout);
         }
 
         public static Image CreateDatabaseIcon()
@@ -76,7 +74,7 @@ namespace MiniSQLite.Helpers
 
         private static void DrawOpen(Graphics graphics)
         {
-            using (var pen = new Pen(SystemColors.ControlText, 1.2f))
+            using (var pen = new Pen(Theme.Text, 1.2f))
             {
                 pen.LineJoin = LineJoin.Round;
                 using (var path = new GraphicsPath())
@@ -98,7 +96,7 @@ namespace MiniSQLite.Helpers
 
         private static void DrawRefresh(Graphics graphics)
         {
-            using (var pen = new Pen(SystemColors.ControlText, 1.4f))
+            using (var pen = new Pen(Theme.Text, 1.4f))
             {
                 pen.StartCap = LineCap.Round;
                 pen.EndCap = LineCap.Round;
@@ -110,7 +108,7 @@ namespace MiniSQLite.Helpers
 
         private static void DrawClose(Graphics graphics)
         {
-            using (var pen = new Pen(SystemColors.ControlText, 1.6f))
+            using (var pen = new Pen(Theme.Text, 1.6f))
             {
                 pen.StartCap = LineCap.Round;
                 pen.EndCap = LineCap.Round;
@@ -119,21 +117,10 @@ namespace MiniSQLite.Helpers
             }
         }
 
-        private static void DrawAbout(Graphics graphics)
-        {
-            using (var pen = new Pen(SystemColors.ControlText, 1.2f))
-            using (var brush = new SolidBrush(SystemColors.ControlText))
-            {
-                graphics.DrawEllipse(pen, 3f, 3f, 10f, 10f);
-                graphics.FillEllipse(brush, 7.4f, 5.2f, 1.2f, 1.2f);
-                graphics.DrawLine(pen, 8f, 7.5f, 8f, 11.5f);
-            }
-        }
-
         private static void DrawDatabase(Graphics graphics)
         {
-            using (var pen = new Pen(SystemColors.ControlText, 1.2f))
-            using (var brush = new SolidBrush(SystemColors.Window))
+            using (var pen = new Pen(Theme.Text, 1.2f))
+            using (var brush = new SolidBrush(Theme.Surface))
             {
                 var body = new RectangleF(2.5f, 3.5f, 11f, 9f);
                 graphics.FillRectangle(brush, body);
@@ -147,8 +134,8 @@ namespace MiniSQLite.Helpers
 
         private static void DrawFolder(Graphics graphics)
         {
-            using (var pen = new Pen(SystemColors.ControlText, 1.2f))
-            using (var brush = new SolidBrush(Color.FromArgb(255, 226, 174)))
+            using (var pen = new Pen(Theme.Text, 1.2f))
+            using (var brush = new SolidBrush(FolderFill))
             {
                 using (var path = new GraphicsPath())
                 {
@@ -170,8 +157,8 @@ namespace MiniSQLite.Helpers
 
         private static void DrawTable(Graphics graphics)
         {
-            using (var pen = new Pen(SystemColors.ControlText, 1.2f))
-            using (var headerBrush = new SolidBrush(Color.FromArgb(205, 226, 245)))
+            using (var pen = new Pen(Theme.Text, 1.2f))
+            using (var headerBrush = new SolidBrush(TableHeaderFill))
             {
                 var header = new RectangleF(2.5f, 3.5f, 11f, 2.5f);
                 graphics.FillRectangle(headerBrush, header);
@@ -185,8 +172,8 @@ namespace MiniSQLite.Helpers
 
         private static void DrawView(Graphics graphics)
         {
-            using (var pen = new Pen(SystemColors.ControlText, 1.2f))
-            using (var brush = new SolidBrush(SystemColors.Window))
+            using (var pen = new Pen(Theme.Text, 1.2f))
+            using (var brush = new SolidBrush(Theme.Surface))
             using (var path = new GraphicsPath())
             {
                 path.AddBezier(2f, 8f, 4.5f, 3.5f, 11.5f, 3.5f, 14f, 8f);
