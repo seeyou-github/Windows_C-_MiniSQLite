@@ -127,6 +127,26 @@ namespace MiniSQLite.Forms
             ShutdownTrace.Write("MainForm: OnFormClosed exit");
         }
 
+        protected override void OnHandleDestroyed(EventArgs e)
+        {
+            ShutdownTrace.Write("MainForm: OnHandleDestroyed enter");
+            base.OnHandleDestroyed(e);
+            ShutdownTrace.Write("MainForm: OnHandleDestroyed exit");
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x0010)
+            {
+                ShutdownTrace.Write("MainForm: WM_CLOSE enter");
+                base.WndProc(ref m);
+                ShutdownTrace.Write("MainForm: WM_CLOSE exit");
+                return;
+            }
+
+            base.WndProc(ref m);
+        }
+
         protected override void Dispose(bool disposing)
         {
             ShutdownTrace.Write("MainForm: Dispose enter, disposing=" + disposing);
