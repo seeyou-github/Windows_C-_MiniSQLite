@@ -30,30 +30,14 @@ namespace MiniSQLite
 
             try
             {
-                Application.ThreadExit += Application_ThreadExit;
-                Application.ApplicationExit += Application_ApplicationExit;
-
-                ShutdownTrace.Write("Program: before Application.Run");
                 Application.Run(new MainForm());
-                ShutdownTrace.Write("Program: after Application.Run");
                 return 0;
             }
             catch (Exception exception)
             {
-                ShutdownTrace.Write("Program: Application.Run threw " + exception.GetType().Name);
                 ShowUnexpectedError(exception);
                 return 1;
             }
-        }
-
-        private static void Application_ThreadExit(object sender, EventArgs e)
-        {
-            ShutdownTrace.Write("Program: Application.ThreadExit");
-        }
-
-        private static void Application_ApplicationExit(object sender, EventArgs e)
-        {
-            ShutdownTrace.Write("Program: Application.ApplicationExit");
         }
 
         private static void Application_ThreadException(object sender, ThreadExceptionEventArgs e)
