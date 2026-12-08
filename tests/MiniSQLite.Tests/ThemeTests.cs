@@ -40,9 +40,8 @@ namespace MiniSQLite.Tests
 
                 TextBox searchBox = FindControl<TextBox>(form);
                 Assert.IsNotNull(searchBox);
+                Assert.IsInstanceOfType(searchBox, typeof(DarkTextBox));
                 Assert.AreEqual(BorderStyle.None, searchBox.BorderStyle);
-                Assert.IsNotNull(searchBox.Parent);
-                Assert.AreEqual(Theme.Border, searchBox.Parent.BackColor);
             }
         }
 
@@ -66,9 +65,9 @@ namespace MiniSQLite.Tests
         }
 
         [STATestMethod]
-        public void TextBox_UsesBorderlessStyleForCustomHost()
+        public void DarkTextBox_UsesBorderlessDarkChrome()
         {
-            using (var box = new TextBox())
+            using (var box = new DarkTextBox())
             {
                 Theme.ApplyTextBox(box);
 

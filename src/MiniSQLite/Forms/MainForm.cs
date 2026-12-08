@@ -360,15 +360,10 @@ namespace MiniSQLite.Forms
                 Margin = new Padding(0, 6, 6, 0)
             };
 
-            var searchBoxHost = new Panel
+            _searchBox = new DarkTextBox
             {
+                Width = 220,
                 Margin = new Padding(0, 3, 6, 0),
-                BackColor = Theme.Border
-            };
-            _searchBox = new TextBox
-            {
-                Width = 218,
-                Location = new Point(1, 1),
                 ReadOnly = true,
                 TabStop = false,
                 AccessibleName = "Search keyword"
@@ -377,10 +372,6 @@ namespace MiniSQLite.Forms
             _searchBox.ForeColor = Theme.TextMuted;
             _searchBox.BackColor = Theme.Surface;
             _searchBox.KeyDown += SearchBox_KeyDown;
-            _searchBox.Enter += delegate { searchBoxHost.BackColor = Theme.Accent; };
-            _searchBox.Leave += delegate { searchBoxHost.BackColor = Theme.Border; };
-            searchBoxHost.Size = new Size(_searchBox.Width + 2, _searchBox.Height + 2);
-            searchBoxHost.Controls.Add(_searchBox);
 
             var inLabel = new Label
             {
@@ -418,7 +409,7 @@ namespace MiniSQLite.Forms
             _clearSearchButton.Click += ClearSearchButton_Click;
 
             panel.Controls.Add(label);
-            panel.Controls.Add(searchBoxHost);
+            panel.Controls.Add(_searchBox);
             panel.Controls.Add(inLabel);
             panel.Controls.Add(_searchColumnCombo);
             panel.Controls.Add(_searchButton);
